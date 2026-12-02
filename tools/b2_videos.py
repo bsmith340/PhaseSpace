@@ -14,6 +14,8 @@ Usage:  python3 tools/b2_videos.py --pdf-dir <folder with the CCEA question-pape
 The PDFs (CCEA GCSE Double Award Science, Unit B2 Higher Tier) are not stored in the repo.
 """
 import argparse, glob, json, os, re, subprocess, sys, tempfile
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, 'further-maths')
@@ -456,7 +458,11 @@ def build(pdf_dir):
                 s['box'] = [round(fy(top), 4), round(fy(bot), 4)]
                 s['ink'] = to_crop(prims)
                 if s.get('fig'): s['look'] = dict(pg=s['fig'][0], box=[round(s['fig'][1], 4), round(s['fig'][2], 4)])
+        from b2_teacher import TEACH
         for s in scenes:
+            t = TEACH.get((v['id'], s['q']))
+            if not t: sys.exit(f"no teacher script for {v['id']} {s['q']}")
+            s['ask'], s['say'], s['why'] = t
             for k in ('at', 'fig', 'w', 'write'): s.pop(k, None)
         vids.append(dict(id=v['id'], year=v['year'], title=v['title'], short=v['short'], date=v['date'], marks=v['marks'], paper=v['paper'], scenes=scenes))
     total = {v['id']: sum(s['m'] for s in v['scenes']) for v in VIDEOS}
