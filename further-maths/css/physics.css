@@ -467,3 +467,12 @@ html.ps-noscroll, html.ps-noscroll body { overflow: hidden; }
 .phys .gres .gwork { font-size: .86rem; line-height: 1.55; background: var(--panel2); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
 .phys .gres .gwork .big { display: inline-block; font-size: 1.08rem; font-weight: 700; margin: 4px 0; color: var(--text); }
 .phys .gh2 { font: 600 .7rem var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 4px 0 8px; }
+
+/* virtual practicals: apparatus tray + micrometer */
+.kit { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.kit-i { font: inherit; font-size: .9rem; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line, #d0d5dc); background: var(--paper, #fff); color: inherit; cursor: pointer; transition: transform .1s ease, background .15s ease; }
+.kit-i:active { transform: scale(.97); }
+.kit-i.ok { background: color-mix(in srgb, #2f9e44 16%, transparent); border-color: #2f9e44; }
+.kit-i.no { background: color-mix(in srgb, #e5484d 14%, transparent); border-color: #e5484d; text-decoration: line-through; opacity: .8; }
+.kit-fb { min-height: 2.6em; }
+.mchk { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; margin-left: 4px; }

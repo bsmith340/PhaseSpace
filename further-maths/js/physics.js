@@ -9022,7 +9022,7 @@ function PracticePage(w, ctx, args) {
     const pick_ = el('div', { class: 'pr-pick' });
     const cnt = el('span', { class: 'mono muted' });
     const upd = () => { cnt.textContent = `${sel.size} section${sel.size === 1 ? '' : 's'} selected`; Store.set('practiceSel', [...sel]); };
-    for (const [label, test, long] of [['AS 1', t => t.unit === 'AS 1', 'AS 1'], ['AS 2', t => t.unit === 'AS 2', 'AS 2'], ['A2 1', t => t.unit === 'A2 1', 'A2 1'], ['A2 2', t => t.unit === 'A2 2', 'A2 2'], ['A2 3', t => t.unit === 'A2 3', 'A2 3']]) {
+    for (const [label, test, long] of [['AS 1', t => t.unit === 'AS 1', 'AS 1'], ['AS 2', t => t.unit === 'AS 2', 'AS 2'], ['AS 3', t => t.unit === 'AS 3', 'AS 3'], ['A2 1', t => t.unit === 'A2 1', 'A2 1'], ['A2 2', t => t.unit === 'A2 2', 'A2 2'], ['A2 3', t => t.unit === 'A2 3', 'A2 3']]) {
       const ts = TOPICS.filter(test); if (!ts.length) continue;
       const boxes = [];
       const grp = el('div', { class: 'pr-grp' }, el('div', { class: 'pr-gh' }, el('b', {}, long), el('button', { type: 'button', class: 'btn sm', onclick: () => { const all = ts.every(t => sel.has(t.id)); ts.forEach(t => all ? sel.delete(t.id) : sel.add(t.id)); boxes.forEach(([t, cb]) => cb.checked = sel.has(t.id)); upd(); } }, 'all / none')));
@@ -9411,11 +9411,12 @@ function Results(P, L, R) {
     count(iv) { const r = rows.get(key(iv)); return r ? r.r.length : 0; },
     clear() { rows.clear(); render(); },
     refresh: render,
-    fill(gen) { for (const iv of R.demo) for (let i = api.count(iv); i < R.reps; i++) api.add(iv, gen(iv)); },
+    fill(gen, list) { for (const iv of (list || R.demo)) for (let i = api.count(iv); i < R.reps; i++) api.add(iv, gen(iv)); },
+    rows: () => sorted(), mean,
   };
 
   /* graph card */
-  const card = Card(P.below, 'Graph and result', null, 'wide gcard');
+  const card = Card(P.below, 'Step 3 · Graph and result', null, 'wide gcard');
   const gwrap = el('div', { class: 'gwrap' }); card.append(gwrap);
   const gl = el('div', { class: 'gleft' }), gr = el('div', { class: 'gright' }); gwrap.append(gl, gr);
   const GS = L.stage(gl, { aspect: 1.35, minH: 300, maxH: 460, mobileAspect: 1.0, plain: true });
@@ -9458,7 +9459,9 @@ function Results(P, L, R) {
     plot.clip(cc => { for (const q of p) { const X = plot.X(q.x); line(cc, [[X, plot.Y(q.lo)], [X, plot.Y(q.hi)]], { color: alpha(C.ink2, 0.6), width: 1.2 }); line(cc, [[X - 4, plot.Y(q.lo)], [X + 4, plot.Y(q.lo)]], { color: alpha(C.ink2, 0.6), width: 1.2 }); line(cc, [[X - 4, plot.Y(q.hi)], [X + 4, plot.Y(q.hi)]], { color: alpha(C.ink2, 0.6), width: 1.2 }); } });
     plot.cross(p.map(q => [q.x, q.y]), { color: C.ink, s: 4.5, width: 1.8 });
     let out = null;
-    if (lines) {
+    const cv = R.curve ? R.curve(p) : null;
+    if (cv) { const sp = p.slice().sort((a, b) => a.x - b.x); if (sp.length > 1) plot.curve(sp.map(q => [q.x, q.y]), { color: C.blue, width: 1.8 }); }
+    else if (lines) {
       const ext = l => { const m = (l.y2 - l.y1) / (l.x2 - l.x1); return [[plot.xmin, l.y1 + m * (plot.xmin - l.x1)], [plot.xmax, l.y1 + m * (plot.xmax - l.x1)]]; };
       plot.curve(ext(lines.worst), { color: C.red, width: 1.6, dash: [7, 5] });
       plot.curve(ext(lines.best), { color: C.blue, width: 2.2 });
@@ -9470,12 +9473,13 @@ function Results(P, L, R) {
       for (const k of ['best', 'worst']) for (const e of [1, 2]) handle(c, plot.X(lines[k]['x' + e]), plot.Y(lines[k]['y' + e]), k === 'best' ? C.blue : C.red, which === k);
       const mB = (b.y2 - b.y1) / (b.x2 - b.x1), cB = b.y1 - mB * b.x1, w = lines.worst, mW = (w.y2 - w.y1) / (w.x2 - w.x1), cW = w.y1 - mW * w.x1;
       out = { mB, cB, mW, cW, vB: R.result.from(mB, cB), vW: R.result.from(mW, cW) };
-    } else if (p.length) rich(c, 'press “Draw lines”', plot.x0 + plot.pw / 2, plot.y0 + 18, { size: 12, color: C.muted, align: 'center' });
+    } else if (p.length && !cv) rich(c, 'press “Draw lines”', plot.x0 + plot.pw / 2, plot.y0 + 18, { size: 12, color: C.muted, align: 'center' });
     // checklist + result (DOM, only when something changed)
     const rs = sorted(), full = rs.filter(r => r.r.length >= R.reps), span = rs.length ? (rs[rs.length - 1].iv - rs[0].iv) : 0;
     const anomLeft = rs.some(r => { const a = r.r.filter(x => !x.off).map(x => x.v), md = median(r.r.map(x => x.v)); return a.some(v => Math.abs(v - md) > R.anom * Math.abs(md)); });
     const anyAnom = rs.some(r => { const md = median(r.r.map(x => x.v)); return r.r.some(x => Math.abs(x.v - md) > R.anom * Math.abs(md)); });
     const f = lsq(p.map(q => [q.x, q.y]));
+    if (window.PS_DEBUG && f) window.PS_FIT = { v: R.result.from(f.m, f.c), acc: R.result.accepted, n: p.length, cv: !!cv };
     const yr = p.length ? (Math.max(...p.map(q => q.y)) - Math.min(...p.map(q => q.y))) || 1 : 1;
     const bestOK = out && f && Math.abs(out.mB - f.m) <= 0.04 * Math.abs(f.m) && Math.abs((out.mB * (p[0].x + p[p.length - 1].x) / 2 + out.cB) - (f.m * (p[0].x + p[p.length - 1].x) / 2 + f.c)) < 0.04 * yr;
     const worstOK = out && Math.abs(out.mW - out.mB) > 0.005 * Math.abs(out.mB) && p.length > 1 && [p[0], p[p.length - 1]].every(q => { const yv = out.mW * q.x + out.cW, tol = Math.max(q.hi - q.lo, 0.02 * yr); return yv > q.lo - tol && yv < q.hi + tol; });
@@ -9483,19 +9487,19 @@ function Results(P, L, R) {
     const checks = [
       [rs.length >= R.minRows, `At least ${R.minRows} values of ${R.iv.sym}`],
       [span >= R.span, `Readings spread across the range (≥ ${R.spanTxt})`],
-      [rs.length > 0 && full.length === rs.length, `${R.reps} repeat readings for every value`],
+      ...(R.reps > 1 ? [[rs.length > 0 && full.length === rs.length, `${R.reps} repeat readings for every value`]] : []),
       [rs.length > 0 && !anomLeft, anyAnom ? 'Anomalous reading spotted and rejected' : 'No anomalous readings left in the means'],
-      ...(R.extraChecks ? R.extraChecks() : []),
-      [!!bestOK, 'Best-fit line balanced through the points'],
-      [!!worstOK, 'Worst acceptable line through the error bars'],
-      [!!valOK, `${R.result.name} within ${R.result.tol * 100}% of the true value`],
+      ...(R.extraChecks ? R.extraChecks(out) : []),
+      ...(cv ? cv.checks : [[!!bestOK, 'Best-fit line balanced through the points'], [!!worstOK, 'Worst acceptable line through the error bars'], [!!valOK, `${R.result.name} within ${R.result.tol * 100}% of the true value`]]),
     ];
-    const sig = JSON.stringify([checks.map(x => x[0]), out && [out.mB.toPrecision(3), out.mW.toPrecision(3)], p.length]);
+    const sig = JSON.stringify([checks.map(x => x[0]), out && [out.mB.toPrecision(3), out.mW.toPrecision(3)], p.length, cv && cv.html]);
+    ctl.hidden = !!cv;
     if (sig !== last) {
       last = sig;
       const sc = checks.filter(x => x[0]).length;
       chk.innerHTML = checks.map(([ok, t]) => `<div class="msn${ok ? ' ok' : ''}"><i>${ok ? '✓' : ''}</i><span>${t}</span></div>`).join('') + `<p class="key" style="margin-top:6px"><b>${sc} / ${checks.length}</b> marks</p>`;
-      if (out) {
+      if (cv) res.innerHTML = `<div class="gwork">${cv.html}</div>`;
+      else if (out) {
         const unc = Math.abs(out.vB - out.vW) / Math.abs(out.vB) * 100;
         res.innerHTML = `<div class="gwork">gradient = Δy ÷ Δx = <b>${num(out.mB, 3)}</b> ${R.gunit || ''}<br>intercept = <b>${num(out.cB, 3)}</b><br>${R.result.how(out.mB, out.cB)}<br><span class="big">${R.result.name} = ${R.result.fmt(out.vB)} ± ${fix(unc, 0)}%</span><br><span class="muted">worst line gives ${R.result.fmt(out.vW)}, so % uncertainty = |best − worst| ÷ best × 100</span><br><span class="muted">true value in this simulation: ${R.result.fmt(R.result.accepted)} (${fix(Math.abs(out.vB - R.result.accepted) / Math.abs(R.result.accepted) * 100, 1)}% out)</span></div>`;
       } else res.innerHTML = '';
@@ -9506,6 +9510,7 @@ function Results(P, L, R) {
 
 /* ---------- Practical 1: simple pendulum → g ---------- */
 function mountPendulumG(P, L) {
+  Kit(P, [['Pendulum bob + thread', true, 'the oscillator'], ['Clamp, stand and split cork', true, 'a fixed, sharp point of suspension'], ['Stopwatch', true, 'time 10 oscillations'], ['Metre rule', true, 'measure l to the centre of the bob'], ['Fiducial marker', true, 'start and stop timing at the centre of the swing'], ['Protractor', true, 'check the amplitude stays under 10°'], ['Light gate + data logger', false, 'works, but a stopwatch over 10 swings is the standard method'], ['Spring', false, 'that’s the mass–spring practical']]);
   const S = L.stage(P.stageBox, { aspect: 1.25, minH: 380, maxH: 600, mobileAspect: 0.85 });
   let l = 0.6, amp = 5, fast = false, run = null, sw = 0, msg = 'Drag the bob to set the length, then time 10 oscillations.';
   const R = Results(P, L, {
@@ -9553,17 +9558,19 @@ function mountPendulumG(P, L) {
     stopwatch(c, g.W - 128, 14, fix(sw, 2) + ' s', !!run, run ? `oscillation ${Math.min(run.n, Math.floor(run.t / run.T) + 1)}` : 'stopwatch');
     rich(c, msg, 14, g.H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
   }, [S]);
-  const g1 = Group(P.side, 'Do the experiment');
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
   const b = Btns(g1); Btn(b, 'Time 10 oscillations', start, 'pri');
   Slider(g1, { id: 'pg-a', label: 'Amplitude', min: 2, max: 30, step: 1, value: amp, fmt: v => v + '°', oninput: v => amp = v });
   Switch(g1, { label: 'Fast timing (skip the wait)', value: fast, onchange: v => fast = v });
   Note(g1, 'Time <b>10</b> oscillations, not 1: the ±0.1 s reaction time becomes 1% instead of 10%. Start and stop as the bob passes the <b>fiducial marker</b> at the centre, where it moves fastest.');
   const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((10 * 2 * Math.PI * Math.sqrt(x / G) * (1 + (amp * DEG) ** 2 / 16) + gauss() * 0.06) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
   Card(P.below, 'Method and technique', list(['Measure <i>l</i> from the point of suspension to the <b>centre</b> of the bob, eye level with the rule (no parallax).', 'Keep the amplitude small (under 10°): the equation T = 2π√(l/g) only holds for small angles.', 'Time 10 oscillations from the fiducial marker; repeat 3 times and average. Reject an anomalous time (usually a miscount).', 'Use at least 6 lengths over 0.20–1.20 m. Plot T² against l: a straight line through the origin, gradient 4π²/g.'], true), 'wide');
+  Evaluate(P, [['Why time 10 oscillations rather than 1?', ['The ±0.1–0.2 s reaction time becomes a much smaller % of the measurement', 'The pendulum speeds up', 'It reduces the amplitude', 'It makes T bigger'], 'Spread the reaction-time uncertainty over many periods.'], ['Why keep the amplitude below about 10°?', ['T = 2π√(l/g) only holds for small angles', 'To reduce air resistance', 'So it doesn’t hit the stand', 'To make it faster'], 'Larger amplitudes increase T.'], ['l is measured to the top of the bob instead of its centre. Effect on the T²–l graph?', ['The intercept shifts; the gradient and g are unchanged', 'g doubles', 'g is too small', 'The line curves'], 'A constant error in l is systematic: intercept only.'], ['Why use a fiducial marker at the centre of the swing?', ['The bob moves fastest there, so its passing is the sharpest moment to time', 'It is the highest point', 'It stops the bob', 'It measures l'], 'At the ends the bob lingers.']]);
 }
 
 /* ---------- Practical 2: capacitor discharge → C ---------- */
 function mountDischarge(P, L) {
+  Kit(P, [['Capacitor (470 µF, electrolytic)', true, 'the capacitor under test'], ['Resistor (100 kΩ)', true, 'sets the time constant RC ≈ 47 s'], ['d.c. supply (6 V)', true, 'charges the capacitor'], ['Two-way switch', true, 'charge at A, discharge at B'], ['High-resistance voltmeter', true, 'across the capacitor; a low resistance would discharge it'], ['Stopwatch', true, 'read V every 10 s'], ['Low-resistance voltmeter', false, 'it would discharge the capacitor itself'], ['Small resistor (100 Ω)', false, 'RC would be 0.05 s: far too fast to read by hand']]);
   const S = L.stage(P.stageBox, { aspect: 1.5, minH: 340, maxH: 520, mobileAspect: 0.9 });
   const E = 6.0, Rr = 100e3, Ct = 482e-6, tau = Rr * Ct;
   let mode = 'idle', t = 0, V = 0, runNo = 0, done = new Set(), fast = false, msg = 'Charge the capacitor, then discharge it and read V at every 10 s.', flash = 0;
@@ -9617,7 +9624,7 @@ function mountDischarge(P, L) {
     if (mode === 'dis') { const nx = Math.ceil((t - 3) / 10) * 10; rich(c, `next read: ${nx} s`, W - 72, 78, { size: 11.5, color: Math.abs(t - nx) <= 3 ? C.green : C.muted, w: 700, align: 'center' }); }
     rich(c, msg, 14, H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
   }, [S]);
-  const g1 = Group(P.side, 'Do the experiment');
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
   const b = Btns(g1);
   Btn(b, 'Charge', () => { if (mode === 'dis') return; mode = 'chg'; msg = 'Switch to A: charging…'; }, '');
   Btn(b, 'Discharge', () => { if (mode !== 'ready') { msg = 'Charge it fully first.'; return; } mode = 'dis'; t = 0; runNo++; done = new Set(); msg = 'Switch to B: stopwatch started. Tap Read V at each 10 s.'; }, '');
@@ -9626,10 +9633,12 @@ function mountDischarge(P, L) {
   Note(g1, 'Each discharge is one repeat. Read the voltmeter as the stopwatch passes 0, 10, 20 … 120 s. Read late and you get an anomaly.');
   const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round(E * Math.exp(-(x + Math.abs(gauss()) * 0.35) / tau) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
   Card(P.below, 'Method and technique', list(['Charge the capacitor fully (switch to A), then switch to B and start the stopwatch at the same moment.', 'Read V every 10 s; three discharges give three repeats at each time.', 'V = V₀e<sup>−t/RC</sup>, so ln V = ln V₀ − t/RC. Plot ln V against t: gradient = −1/RC.', 'Use a large RC (tens of seconds) so the readings can be taken by hand; a data logger is better for short time constants.'], true), 'wide');
+  Evaluate(P, [['Why use a large resistance (100 kΩ)?', ['RC is tens of seconds, long enough to take readings by hand', 'To charge the capacitor fully', 'To protect the voltmeter', 'It reduces C'], 'Short time constants need a data logger.'], ['Why must the voltmeter have a very high resistance?', ['Otherwise it provides another discharge path and the capacitor discharges faster', 'To read larger voltages', 'For safety', 'It doesn’t matter'], 'It is in parallel with the capacitor.'], ['What does the gradient of ln V against t give?', ['−1/RC', 'RC', '−RC', 'ln V₀'], 'ln V = ln V₀ − t/RC.'], ['An electrolytic capacitor must be connected the right way round because…', ['reverse polarity can damage it or make it explode', 'otherwise it charges too fast', 'C changes sign', 'the voltmeter reads negative'], 'Mark + to + on the supply side.']]);
 }
 
 /* ---------- Practical 3: γ-radiation and the inverse-square law ---------- */
 function mountGammaISL(P, L) {
+  Kit(P, [['γ source (Co-60) + tongs', true, 'handle at arm’s length, never with fingers'], ['GM tube + scaler', true, 'counts the radiation'], ['Metre rule on an optical bench', true, 'set the distance d'], ['Lead box', true, 'store the source and measure background'], ['Stopwatch / timed counter', true, 'count for a fixed time'], ['β source', false, 'β is absorbed by air over tens of cm, so it won’t follow 1/d²'], ['Aluminium absorber', false, 'that’s the absorption practical']]);
   const S = L.stage(P.stageBox, { aspect: 1.9, minH: 300, maxH: 420, mobileAspect: 1.0 });
   const d0 = 0.020, k = 0.92;
   let d = 0.1, bg = null, mode = 'idle', tc = 0, N = 0, target = 0, fast = false, msg = 'Measure the background count first, then drag the GM tube.', rays = [], bgMode = false;
@@ -9676,16 +9685,18 @@ function mountGammaISL(P, L) {
     if (bg != null) rich(c, `background ${bg} per 60 s`, g.W - 78, 76, { size: 10.5, color: C.muted, align: 'center' });
     rich(c, msg, 14, g.H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
   }, [S]);
-  const g1 = Group(P.side, 'Do the experiment');
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
   const b = Btns(g1); Btn(b, 'Measure background', () => count(true)); Btn(b, 'Count for 60 s', () => count(false), 'pri');
   Switch(g1, { label: 'Fast counting', value: fast, onchange: v => fast = v });
   Note(g1, 'Radioactive decay is random, so counts vary even when nothing changes. Longer counts give a smaller percentage uncertainty (about 1/√N).');
   const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { if (bg == null) { bg = poisson(27); R.refresh(); } R.fill(x => poisson(60 * (rate(x) + 0.45))); }); Btn(b2, 'Clear table', () => R.clear());
   Card(P.below, 'Method and safety', list(['Measure the background count (source away) and subtract it from every count.', 'Handle the source with <b>tongs</b>, never point it at anyone, keep your distance and return it to its lead box straight after.', 'Count for 60 s at each distance and repeat. If C = k/(d + d₀)², then 1/√C = d/√k + d₀/√k: a straight line.', 'The source sits a small distance d₀ inside its holder, so the true distance is d + d₀. The graph gives d₀ without needing to see it.'], true), 'wide');
+  Evaluate(P, [['Why plot 1/√C against d rather than C against 1/d²?', ['The unknown offset d₀ appears as an intercept instead of spoiling the line', 'It is easier to calculate', 'C can be zero', 'The spec says so'], 'C = k/(d + d₀)² → 1/√C = (d + d₀)/√k.'], ['Why must background be subtracted before processing?', ['It doesn’t follow the inverse-square law and makes the far counts too high', 'It increases the count', 'It is random', 'It is only important for α'], 'At large d background is a big fraction.'], ['Give two safety precautions.', ['Handle with tongs; keep the source away from the body and return it to its lead box promptly', 'Wear sunglasses; count quickly', 'Use gloves only; point it at the bench', 'Keep it in a fume cupboard'], 'Minimise time, maximise distance, use shielding.'], ['Why count for a longer time at large distances?', ['The count rate is low, so more time gives more counts and a smaller % uncertainty', 'The source decays', 'To include background', 'To reduce systematic error'], '% uncertainty ≈ 100/√N.']]);
 }
 
 /* ---------- Practical 4: current balance → B ---------- */
 function mountCurrentBalance(P, L) {
+  Kit(P, [['Top-pan balance (0.01 g)', true, 'measures the tiny extra force as a mass'], ['U-shaped (magnadur) magnet on a yoke', true, 'provides B; sits on the balance'], ['Stiff wire held in a clamp', true, 'carries the current through the field'], ['Ammeter', true, 'in series with the wire'], ['Rheostat + d.c. supply', true, 'vary the current'], ['Ruler', true, 'measure the length L of wire in the field'], ['Voltmeter', false, 'you need I, not V'], ['Compass', false, 'shows direction only, not B']]);
   const S = L.stage(P.stageBox, { aspect: 1.55, minH: 320, maxH: 480, mobileAspect: 0.95 });
   const B = 0.085, Lw = 0.05, M0 = 152.37;
   let I = 1.0, tare = 0, on = false, settle = 0, shown = M0, msg = 'Zero the balance with no current, set I, then switch on and read.', fast = false;
@@ -9730,13 +9741,1108 @@ function mountCurrentBalance(P, L) {
     line(c, [[cx + 50, 27], [ax, 27], [ax, 60]], { color: on ? C.orange : C.ink2, width: 1.6 }); line(c, [[ax, 112], [ax, 134]], { color: on ? C.orange : C.ink2, width: 1.6 }); line(c, [[ax, 182], [ax, 210]], { color: on ? C.orange : C.ink2, width: 1.6 });
     rich(c, msg, 14, H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
   }, [S]);
-  const g1 = Group(P.side, 'Do the experiment');
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
   const b = Btns(g1); Btn(b, 'Zero (tare) balance', () => { if (on) return; tare = M0; shown = M0; msg = 'Balance reads 0.00 g with the magnet on it. Now set I and switch on.'; }); Btn(b, 'Switch on & read', readNow, 'pri');
   Slider(g1, { id: 'cb-i', label: 'Current (rheostat)', min: 0.5, max: 4, step: 0.5, value: I, fmt: v => fix(v, 2) + ' A', oninput: v => I = v });
   Switch(g1, { label: 'Fast settling', value: fast, onchange: v => fast = v });
   Note(g1, 'The force on the wire is upward; by Newton’s third law the magnet is pushed down, so the balance reading rises by Δm. F = Δm × g.');
   const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { tare = M0; R.fill(x => Math.round((dm(x) + gauss() * 0.006) * 100) / 100); }); Btn(b2, 'Clear table', () => R.clear());
   Card(P.below, 'Method and technique', list(['Zero the balance with the magnet on it and no current.', 'Measure the length of wire in the field, L, with a rule.', 'For each current, switch on, read Δm, switch off (so the wire doesn’t heat up and change resistance). Repeat 3 times.', 'Convert to newtons: F = (Δm / 1000) × 9.81. Plot F against I: gradient = BL, so B = gradient ÷ L.', 'Reverse the current: the reading falls by the same amount, confirming the force reverses.'], true), 'wide');
+  Evaluate(P, [['Why does the balance reading change when the current flows?', ['The magnet feels an equal and opposite force to the wire (Newton’s third law)', 'The wire gets heavier', 'The current heats the balance', 'Magnetism attracts the pan'], 'The wire is clamped, so the magnet moves.'], ['Why switch off between readings?', ['The current heats the wire; its resistance (and the current) would drift', 'To reset the balance', 'To save energy only', 'To reverse the force'], 'Keep conditions constant.'], ['How is F found from the balance reading?', ['F = Δm × g, with Δm in kg', 'F = Δm', 'F = Δm ÷ g', 'F = BIL ÷ Δm'], 'Convert grams to kilograms first.'], ['What does the gradient of F against I give?', ['BL', 'B', 'IL', 'B/L'], 'F = BIL: gradient BL, so B = gradient ÷ L.']]);
+}
+
+
+/* ---------- shared: apparatus tray, evaluation drill, micrometer ---------- */
+function Kit(P, items, title) {
+  const need = items.filter(i => i[1]).length; let got = 0, wrong = 0;
+  const card = Card(P.below, title || 'Step 1 · Get the apparatus out', null, 'wide kitcard');
+  const box = el('div', { class: 'kit' }), fb = el('div', { class: 'key kit-fb', html: `Tap everything you need on the bench (${need} items). Wrong picks tell you why.` });
+  for (const [name, ok, why] of shuffle(items)) {
+    const b = el('button', { type: 'button', class: 'kit-i', html: name });
+    b.onclick = () => {
+      if (b.dataset.done) return; b.dataset.done = '1'; b.classList.add(ok ? 'ok' : 'no'); ok ? got++ : wrong++;
+      fb.innerHTML = `${ok ? '✓' : '✗'} <b>${name}</b>: ${why}<br><span class="muted">${got} / ${need} found${wrong ? ` · ${wrong} wrong pick${wrong > 1 ? 's' : ''}` : ''}${got === need ? ' · <b style="color:var(--green,#2f9e44)">bench set up ✓</b>' : ''}</span>`;
+    };
+    box.append(b);
+  }
+  card.append(box, fb);
+}
+function Evaluate(P, qs) {
+  Drill(P.below, { title: 'Step 4 · Evaluate: errors, safety and improvements', cls: 'wide', gens: qs.map(([q, options, why]) => () => ({ q, options, correct: 0, why })) });
+}
+function benchRule(c, x, y, px, cm, o = {}) {
+  const C = Theme.c, h = o.h || 22;
+  c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(x - 6, y, cm / 100 * px + 12, h); c.strokeStyle = C.ink2; c.lineWidth = 1; c.strokeRect(x - 5.5, y + 0.5, cm / 100 * px + 11, h - 1);
+  const every = o.every || (px > 900 ? 1 : px > 400 ? 2 : 5);
+  for (let k = 0; k <= cm; k++) { const X = x + k / 100 * px; if (k % (every === 1 ? 1 : 1) !== 0) continue; const big = k % 10 === 0, mid = k % 5 === 0; if (!big && !mid && px < 400) continue; line(c, [[X, y], [X, y + (big ? 11 : mid ? 7 : 4)]], { color: C.ink2, width: 1 }); if (big || (mid && px > 700)) rich(c, String(k), X, y + h - 5, { size: 9, mono: true, color: C.ink2, align: 'center', fit: false }); }
+}
+// micrometer screw gauge: zero error, several readings along the wire, mean diameter
+function Micrometer(P, L, o) {
+  const box = el('div', { class: 'stage-missions' });
+  P.stageBox.append(box);
+  box.append(el('div', { class: 'gh', html: `Step 2a · Measure the wire’s diameter <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· micrometer, resolution 0.01 mm</span>` }));
+  const S = L.stage(box, { aspect: 3.2, minH: 150, maxH: 210, mobileAspect: 1.8, plain: true });
+  let reading = 0, shown = 0, onWire = false, zero = null, corr = false, reads = [], pos = 0;
+  const g = el('div', { class: 'btns' }); box.append(g);
+  const info = el('div', { class: 'key' }); box.append(info);
+  const sw = el('label', { class: 'mchk' }, el('input', { type: 'checkbox' }), ' Subtract the zero error from every reading');
+  sw.querySelector('input').onchange = e => { corr = e.target.checked; upd(); };
+  g.append(el('button', { class: 'btn', type: 'button', onclick: () => { onWire = false; reading = Math.round(o.zero * 100) / 100; zero = reading; upd(`Jaws closed with nothing between them: the gauge reads <b>${fix(zero, 2)} mm</b>, not 0.00. That is the zero error.`); } }, 'Close jaws (check zero)'),
+    el('button', { class: 'btn pri', type: 'button', onclick: () => { if (reads.length >= 6) { upd('Six readings is plenty.'); return; } pos++; onWire = true; const local = o.d + (o.vary || 0.003) * Math.sin(pos * 2.1) + gauss() * 0.0015; reading = Math.round((local + o.zero) * 100) / 100; reads.push(reading); upd(`Reading ${reads.length}: <b>${fix(reading, 2)} mm</b> ${pos % 2 ? '(new point along the wire)' : '(same point, turned 90°)'}. Use the ratchet so you don’t squash the wire.`); } }, 'Measure at a new point'),
+    el('button', { class: 'btn', type: 'button', onclick: () => { reads = []; pos = 0; upd('Readings cleared.'); } }, 'Clear'), sw);
+  function upd(m) {
+    const mean = reads.length ? reads.reduce((a, b) => a + b, 0) / reads.length : NaN;
+    const dUsed = api.d();
+    info.innerHTML = (m ? m + '<br>' : '') + (reads.length ? `Readings / mm: ${reads.map(r => fix(r, 2)).join(', ')} · mean = <b>${fix(mean, 3)} mm</b>` : 'No readings yet: check the zero first, then measure at several points and in two directions.') + (dUsed ? ` → diameter used = <b>${fix(dUsed * 1000, 3)} mm</b>${zero != null && !corr && Math.abs(zero) > 0.001 ? ' <span style="color:var(--red,#e5484d)">(zero error not removed)</span>' : ''}` : '');
+  }
+  const api = { d: () => reads.length >= 3 ? (reads.reduce((a, b) => a + b, 0) / reads.length - (corr && zero != null ? zero : 0)) / 1000 : null, ok: () => reads.length >= 5 && zero != null && (corr || Math.abs(zero) < 0.001), n: () => reads.length, zeroDone: () => zero != null && (corr || Math.abs(zero) < 0.001) };
+  upd();
+  L.loop(dt => {
+    shown += (reading - shown) * Math.min(1, dt * 8);
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, y = H * 0.5, px = Math.min(110, W / 7);
+    const ax = W * 0.18, gap = Math.max(0, shown) * px * 1.0 + 2;
+    // frame
+    c.strokeStyle = C.ink2; c.lineWidth = 10; c.beginPath(); c.moveTo(ax - 20, y); c.lineTo(ax - 20, y + H * 0.32); c.lineTo(ax + 3.2 * px, y + H * 0.32); c.lineTo(ax + 3.2 * px, y + 8); c.stroke();
+    c.fillStyle = '#9aa3ad'; c.fillRect(ax - 26, y - 12, 26, 24); // anvil
+    const sx = ax + gap; c.fillStyle = '#b8c0c8'; c.fillRect(sx, y - 9, 2.6 * px - gap, 18); // spindle
+    if (onWire) { c.fillStyle = '#c98b3a'; c.fillRect(ax - 1, y - 40, Math.max(2, gap - 2), 80); rich(c, 'wire', ax + gap / 2, y - 50, { size: 10, color: C.muted, align: 'center' }); }
+    // sleeve with main scale (0.5 mm marks)
+    const s0 = ax + 2.6 * px, sl = W * 0.3, mmPx = Math.min(28, sl / 4.5);
+    c.fillStyle = Theme.isDark() ? '#59606a' : '#d9dde3'; c.fillRect(s0, y - 14, sl, 28); line(c, [[s0, y], [s0 + sl, y]], { color: C.ink, width: 1 });
+    const tx = s0 + 8 + shown * mmPx; // thimble edge
+    for (let k = 0; k <= 8; k++) { const X = s0 + 8 + k * 0.5 * mmPx; if (X > tx) break; line(c, k % 2 ? [[X, y], [X, y + 7]] : [[X, y - 9], [X, y]], { color: C.ink, width: 1 }); if (k % 2 === 0) rich(c, String(k / 2), X, y - 18, { size: 9, mono: true, color: C.ink2, align: 'center', fit: false }); }
+    // thimble
+    const tw = Math.min(90, W * 0.16); rrect(c, tx, y - 30, tw, 60, 6); c.fillStyle = Theme.isDark() ? '#7b838d' : '#c4cad1'; c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 1; c.stroke();
+    const th = ((shown % 0.5) + 0.5) % 0.5 / 0.01; // 0..50 divisions
+    for (let k = -6; k <= 6; k++) { const div = Math.round(th) + k, yy = y - (div - th) * 4.6; if (yy < y - 28 || yy > y + 28) continue; const d50 = ((div % 50) + 50) % 50; line(c, [[tx, yy], [tx + (d50 % 5 ? 8 : 14), yy]], { color: C.ink, width: 1 }); if (d50 % 5 === 0) rich(c, String(d50), tx + 17, yy, { size: 9, mono: true, color: C.ink, fit: false }); }
+    rrect(c, tx + tw, y - 12, 24, 24, 4); c.fillStyle = '#8b95a1'; c.fill(); rich(c, 'ratchet', tx + tw + 12, y + 24, { size: 9, color: C.muted, align: 'center' });
+    meterBox(c, W - 118, 10, 106, `${fix(reading, 2)} mm`, 'reading', '#7CFC9A');
+    rich(c, 'sleeve (0.5 mm) + thimble (0.01 mm)', s0, y + 30, { size: 10, color: C.muted });
+  }, [S]);
+  return api;
+}
+
+/* =================== AS 1 practicals =================== */
+/* ---------- 1.4.6 g by free fall ---------- */
+function mountFreeFall(P, L) {
+  Kit(P, [['Electromagnet + switch', true, 'holds the ball and releases it the instant the timer starts'], ['Steel ball bearing', true, 'dense, so air resistance is negligible compared with its weight'], ['Trapdoor (stop switch)', true, 'the ball hits it and stops the timer'], ['Electronic timer (1 ms)', true, 'the fall only lasts 0.2–0.5 s'], ['Metre rule + set square', true, 'measure h vertically, to the bottom of the ball'], ['Hand stopwatch', false, 'reaction time (~0.2 s) is about the same as the whole fall'], ['Table-tennis ball', false, 'air resistance would be a big fraction of its weight'], ['Newtonmeter', false, 'you are measuring time and distance, not force']]);
+  const S = L.stage(P.stageBox, { aspect: 1.25, minH: 400, maxH: 620, mobileAspect: 0.8 });
+  let h = 0.6, ref = 'bottom', run = null, tShow = 0, fast = false, msg = 'Drag the electromagnet to set h, then press Release.';
+  const BALL = 0.025, DELAY = 0.003;
+  const R = Results(P, L, {
+    iv: { h: 'h / m', sym: 'h', dp: 3 }, rd: { h: 't / s', dp: 3 }, demo: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], reps: 3, minRows: 6, span: 0.6, spanTxt: '0.60 m', anom: 0.04,
+    cols: [{ h: 't² / s²', f: (x, m) => m * m, dp: 4 }], x: { h: 't² / s²', f: (x, m) => m * m }, y: { h: 'h / m', f: x => x }, x0: 0, y0: 0,
+    start: 'Set a height and press <b>Release</b>.', gunit: 'm s⁻²', graphHint: 'h = ½gt², so h against t² is a straight line with gradient g/2.',
+    extraChecks: () => [[ref === 'bottom', 'h measured to the bottom of the ball']],
+    result: { name: 'g', accepted: G, tol: 0.03, from: m => 2 * m, how: m => `h = ½gt², so gradient = g/2 and g = 2 × ${num(m, 3)}`, fmt: v => `${fix(v, 2)} m s⁻²` },
+  });
+  const fallOf = hr => ref === 'bottom' ? hr : hr - BALL; // what the ball actually falls
+  function release() {
+    if (run) return; if (R.count(h) >= 3) { msg = `Three drops at ${fix(h, 3)} m: change the height.`; return; }
+    const d = fallOf(h), t = Math.sqrt(2 * d / G);
+    const glitch = Math.random() < 0.06 ? 0.018 : 0;
+    run = { s: 0, t, reading: Math.round((t + DELAY + gauss() * 0.0015 + glitch) * 1000) / 1000 };
+    msg = 'Magnet off: timer started…';
+  }
+  const geo = () => { const W = S.w, H = S.h, yT = H - 70, sc = (H - 150) / 1.25; return { W, H, yT, sc, x: W * 0.36 }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(), my = g.yT - h * g.sc - 26; return !run && Math.abs(x - g.x) < 50 && Math.abs(y - my) < 34 ? 'm' : null; }, move: (k, x, y) => { const g = geo(); h = clamp(Math.round((g.yT - (y + 26)) / g.sc / 0.05) * 0.05, 0.2, 1.2); } });
+  L.loop(dt => {
+    const g = geo(), c = S.begin(), C = Theme.c;
+    let by = g.yT - h * g.sc - 9 - (ref === 'bottom' ? 0 : 0);
+    const ballTop = g.yT - fallOf(h) * g.sc - 18;
+    if (run) {
+      run.s += dt * (fast ? 0.6 : 0.18);
+      const fell = Math.min(fallOf(h), 0.5 * G * run.s * run.s);
+      by = ballTop + 9 + fell * g.sc; tShow = Math.min(run.reading, run.s);
+      if (run.s >= run.t) { tShow = run.reading; const n = R.add(h, run.reading); msg = `t = ${fix(run.reading, 3)} s (drop ${n} of 3 at h = ${fix(h, 3)} m).${n === 3 ? ' Change the height.' : ''}`; run = null; }
+    } else by = ballTop + 9;
+    // stand
+    c.fillStyle = C.ink2; c.fillRect(g.x - 110, 24, 8, g.H - 40); c.fillRect(g.x - 150, g.H - 22, 120, 10);
+    // rule
+    const rx = g.x + 70; c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(rx, g.yT - 1.25 * g.sc, 24, 1.25 * g.sc); c.strokeStyle = C.ink2; c.strokeRect(rx + 0.5, g.yT - 1.25 * g.sc + 0.5, 23, 1.25 * g.sc);
+    for (let k = 0; k <= 125; k++) { const y = g.yT - k / 100 * g.sc; if (k % 5) continue; line(c, [[rx, y], [rx + (k % 10 ? 7 : 12), y]], { color: C.ink2, width: 1 }); if (k % 10 === 0) rich(c, String(k), rx + 13, y, { size: 9, mono: true, color: C.ink2, fit: false }); }
+    // electromagnet
+    const my = ballTop - 2; c.fillStyle = C.ink2; c.fillRect(g.x - 104, my - 10, 92, 6); rrect(c, g.x - 16, my - 30, 32, 28, 4); c.fillStyle = run ? C.muted : '#c2410c'; c.fill();
+    for (let k = 0; k < 4; k++) line(c, [[g.x - 16, my - 26 + k * 7], [g.x + 16, my - 24 + k * 7]], { color: '#f6c08a', width: 1.2 });
+    if (!run) rich(c, '↕ drag', g.x - 22, my - 16, { size: 10.5, color: C.muted, align: 'right' });
+    // ball
+    dot(c, g.x, by, 9, '#9aa3ad', C.ink);
+    // trapdoor
+    const open = !run && tShow > 0 && Math.abs(by - (g.yT - 9)) < 1;
+    c.fillStyle = C.ink2; c.fillRect(g.x - 104, g.yT + 2, 70, 8); line(c, [[g.x - 34, g.yT + 6], open ? [g.x + 20, g.yT + 30] : [g.x + 30, g.yT + 6]], { color: '#8b5a2b', width: 5 });
+    rich(c, 'trapdoor', g.x - 40, g.yT + 26, { size: 10.5, color: C.muted, align: 'right' });
+    // h marker
+    const hy = ref === 'bottom' ? ballTop + 18 : ballTop;
+    line(c, [[g.x + 12, hy], [rx, hy]], { color: C.blue, width: 1, dash: [4, 4] }); line(c, [[g.x + 12, g.yT + 2], [rx, g.yT + 2]], { color: C.blue, width: 1, dash: [4, 4] });
+    rich(c, `h = ${fix(h, 3)} m`, 14, 18, { size: 14, w: 700, color: C.blue, mono: true });
+    rich(c, `measured to the ${ref} of the ball${ref === 'top' ? ': 25 mm too long!' : ''}`, 14, 40, { size: 11, color: ref === 'top' ? C.red : C.muted, bg: alpha(C.paper, 0.85) });
+    stopwatch(c, g.W - 128, 14, fix(tShow, 3) + ' s', !!run, 'electronic timer');
+    rich(c, msg, 14, g.H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const b = Btns(g1); Btn(b, 'Release', release, 'pri');
+  Seg(g1, { label: 'Measure h to the', options: [['bottom', 'bottom of ball'], ['top', 'top of ball']], value: ref, onchange: v => { ref = v; } });
+  Switch(g1, { label: 'Slow motion off (faster)', value: fast, onchange: v => fast = v });
+  Note(g1, 'h is the distance the ball actually falls: from the <b>bottom</b> of the ball to the trapdoor. Use a set square against the rule so you read it at eye level.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((Math.sqrt(2 * fallOf(x) / G) + DELAY + gauss() * 0.0015) * 1000) / 1000)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (1.4.6)', list(['Clamp the electromagnet so the ball hangs directly above the trapdoor; use a plumb line or set square.', 'Measure h from the <b>bottom</b> of the ball to the trapdoor with a metre rule, eye level to avoid parallax.', 'Switch off the magnet: the timer starts; the ball opens the trapdoor: it stops. Repeat 3 times and average.', 'Take at least 6 heights from 0.20 m to 1.20 m. Plot h against t²: gradient = g/2.', 'A systematic error in h (e.g. measuring to the top of the ball) moves the intercept, not the gradient.'], true), 'wide');
+  Evaluate(P, [
+    ['Why use an electromagnet and electronic timer, not a stopwatch?', ['Fall times are under 0.5 s; reaction time (~0.2 s) would be a huge percentage uncertainty', 'A stopwatch can’t measure below 1 s', 'The magnet makes the ball fall faster', 'It removes air resistance'], 'Electronic timing removes human reaction time, which would be comparable to the whole fall.'],
+    ['The magnet takes a few milliseconds to release the ball. What effect does this have?', ['Every time is slightly too long, so g comes out slightly too small', 'g comes out too large', 'No effect, it cancels', 'Only the intercept changes'], 'A residual-magnetism delay adds to every t, so t² is too big and the gradient (g/2) too small. Reduce it by using a small current in the magnet.'],
+    ['h is measured to the top of the ball instead of the bottom. Effect on the h–t² graph?', ['The intercept changes but the gradient (and g) does not', 'The gradient doubles', 'g comes out too small', 'The line curves'], 'Every h is 25 mm too long: a constant systematic error shifts the line up, the gradient is unchanged.'],
+    ['Why plot h against t² rather than h against t?', ['h = ½gt² gives a straight line through the origin with gradient g/2', 'It makes the numbers bigger', 'The spec says so', 'To include air resistance'], 'Linearise first: h ∝ t², so h against t² is straight.'],
+    ['Why use a steel ball rather than a polystyrene ball?', ['Air resistance is negligible compared with its weight', 'It falls faster in a vacuum', 'It is easier to see', 'It is magnetic so it falls straighter'], 'Dense and small: drag is tiny compared with mg, so the acceleration is g.'],
+  ]);
+}
+
+/* ---------- 1.11.4 I–V characteristics ---------- */
+function mountIV(P, L) {
+  Kit(P, [['Variable d.c. supply (0–6 V)', true, 'the energy source; reverse its connections for negative values'], ['Rheostat as a potential divider', true, 'lets the pd go smoothly right down to 0 V'], ['Ammeter (A and mA ranges)', true, 'in series with the component'], ['Voltmeter', true, 'in parallel across the component only'], ['Protective resistor (100 Ω)', true, 'in series with the diode so a big forward current can’t destroy it'], ['Component: resistor, lamp, diode', true, 'the thing under test'], ['Voltmeter in series', false, 'its huge resistance would stop the current'], ['Stopwatch', false, 'nothing here depends on time'], ['Joulemeter', false, 'you are measuring V and I, not energy']]);
+  const S = L.stage(P.stageBox, { aspect: 1.55, minH: 340, maxH: 500, mobileAspect: 0.95 });
+  let comp = 'res', Vs = 2, range = 'mA', leaveOn = false, heat = 0, on = false, settle = 0, msg = 'Set the supply, switch on and read both meters.', last = null;
+  const solve = vs => {
+    if (comp === 'res') { const Rr = 47 * (1 + 0.004 * heat); return [vs, vs / Rr]; }
+    if (comp === 'lamp') { const a = 0.1024; return [vs, Math.sign(vs) * a * Math.pow(Math.abs(vs), 0.6)]; }
+    const Id = v => 1e-9 * (Math.exp(v / 0.045) - 1); let lo = Math.min(-6, vs), hi = Math.max(0.95, vs); for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2, f = vs - m - 100 * Id(m); if (f > 0) lo = m; else hi = m; } const v = (lo + hi) / 2; return [v, Id(v)];
+  };
+  const meterI = I => { const mA = I * 1000; if (range === 'mA') return Math.abs(mA) > 199.95 ? null : Math.round(mA * 10) / 10; return Math.round(I * 100) / 100 * 1000; };
+  const R = Results(P, L, {
+    iv: { h: 'V / V', sym: 'V', dp: 2 }, rd: { h: 'I / mA', dp: 1 }, demo: [], reps: 1, minRows: 8, span: 6, spanTxt: '6 V', anom: 10,
+    cols: [{ h: 'V/I / Ω', f: (x, m) => m ? x / m * 1000 : NaN, dp: 1 }],
+    x: { h: 'V / V', f: x => x }, y: { h: 'I / mA', f: (x, m) => m },
+    start: 'Pick a component, set the supply and press <b>Switch on & read</b>.', gunit: 'mA V⁻¹', graphHint: 'Resistor: a straight line through the origin; gradient = 1/R.',
+    extraChecks: () => [[rangeOK(), comp === 'lamp' ? 'Ammeter on the A range (lamp current goes above 200 mA)' : 'Ammeter on the mA range (best resolution)']],
+    curve: p => {
+      if (comp === 'res') return null;
+      if (comp === 'lamp') {
+        const pos = p.filter(q => q.x > 0.3), neg = p.filter(q => q.x < -0.3);
+        const hiP = pos.reduce((a, q) => !a || q.x > a.x ? q : a, null), loP = pos.reduce((a, q) => !a || q.x < a.x ? q : a, null);
+        return { checks: [[neg.length >= 3, 'Readings for negative V too (supply reversed)'], [pos.length >= 5, 'At least 5 readings for positive V']], html: hiP && loP && hiP !== loP ? `Resistance = V ÷ I at each point:<br>at ${fix(loP.x, 2)} V: R = ${fix(loP.x / loP.y * 1000, 1)} Ω<br>at ${fix(hiP.x, 2)} V: R = ${fix(hiP.x / hiP.y * 1000, 1)} Ω<br><span class="big">R rises as I rises</span><br><span class="muted">More current → hotter filament → ions vibrate more → electrons collide more often. The curve is symmetrical: reversing V just reverses I.</span>` : 'Take readings across the whole range, positive and negative.' };
+      }
+      const fw = p.filter(q => q.x > 0.5 && q.x < 0.85), rv = p.filter(q => q.x < -0.5), on1 = p.filter(q => q.y >= 1).sort((a, b) => a.x - b.x)[0];
+      return { checks: [[fw.length >= 4, 'At least 4 readings between 0.5 V and 0.85 V (where it switches on)'], [rv.length >= 2, 'Reverse-bias readings taken']], html: on1 ? `Forward current reaches 1 mA at about <b>${fix(on1.x, 2)} V</b><br><span class="big">switch-on (threshold) pd ≈ 0.6–0.7 V</span><br><span class="muted">Reverse biased: almost no current (very high resistance). Forward: tiny current until ~0.6 V, then it rises steeply. The protective resistor stops it burning out.</span>` : 'Find where the forward current takes off: take closely spaced readings from 0.5 V upwards.' };
+    },
+    result: { name: 'R', accepted: 47, tol: 0.04, from: m => 1000 / m, how: m => `I = V/R, so gradient = 1/R and R = 1000 ÷ ${num(m, 3)} mA V⁻¹`, fmt: v => `${fix(v, 1)} Ω` },
+  });
+  function rangeOK() { return comp === 'lamp' ? range === 'A' : range === 'mA'; }
+  function read() {
+    if (on) return; on = true; settle = 0;
+  }
+  function finish() {
+    const [v, I] = solve(Vs), mI = meterI(I), vm = Math.round((v + gauss() * 0.003) * 100) / 100;
+    if (mI == null) { msg = 'Ammeter overloaded (“1 . ”): switch to the A range.'; return; }
+    R.add(vm, mI); last = [vm, mI]; msg = `V = ${fix(vm, 2)} V, I = ${range === 'A' ? fix(mI / 1000, 2) + ' A' : fix(mI, 1) + ' mA'} recorded.${leaveOn ? ' Current left on: the component is warming up.' : ''}`;
+  }
+  L.loop(dt => {
+    if (on === true) { settle += dt * 2.5; if (settle >= 1) { finish(); on = leaveOn ? 'held' : false; } }
+    const flowing = on === 'held' || on === true;
+    if (comp === 'res') heat = flowing ? heat + dt * (Vs * Vs / 47) * 0.9 : Math.max(0, heat - dt * 4);
+    const [v, I] = flowing ? solve(Vs) : [0, 0];
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, nar = W < 560;
+    const x0 = W * 0.07 + (nar ? 20 : 0), x1 = W * (nar ? 0.62 : 0.6), yT = H * (nar ? 0.36 : 0.2), yM = H * (nar ? 0.6 : 0.5), yB = H * (nar ? 0.84 : 0.8), wcol = flowing ? C.orange : C.ink2;
+    const wire = pts => line(c, pts, { color: wcol, width: 2 });
+    // supply + potential divider
+    rrect(c, x0 - 18, yB - 16, 36, 32, 4); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 1.5; c.stroke(); rich(c, Vs < 0 ? 'reversed' : 'supply', x0, yB + 28, { size: 10, color: Vs < 0 ? C.red : C.muted, align: 'center' });
+    rich(c, '+  −', x0, yB, { size: 10, color: C.ink, align: 'center', fit: false });
+    const pdx0 = x0 + 40, pdx1 = x0 + W * 0.28; wire([[x0 + 18, yB], [pdx0, yB]]); c.fillStyle = C.paper; c.fillRect(pdx0, yB - 8, pdx1 - pdx0, 16); c.strokeStyle = C.ink; c.lineWidth = 1.8; c.strokeRect(pdx0, yB - 8, pdx1 - pdx0, 16); wire([[pdx1, yB], [pdx1 + 12, yB], [pdx1 + 12, yB + 22], [x0 - 26, yB + 22], [x0 - 26, yB], [x0 - 18, yB]]);
+    const wx = pdx0 + (pdx1 - pdx0) * Math.abs(Vs) / 6; arrow(c, wx, yB - 30, wx, yB - 9, { color: C.orange, width: 2, head: 6 }); rich(c, 'slider', wx, yB - 40, { size: 10, color: C.muted, align: 'center' });
+    wire([[wx, yB - 30], [wx, yT], [x0 + W * 0.18, yT]]); wire([[pdx0, yB], [pdx0, yM + 40]]);
+    // ammeter on top
+    const axm = x0 + W * 0.22; c.beginPath(); c.arc(axm, yT, 15, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); rich(c, 'A', axm, yT, { size: 13, w: 700, color: C.ink, align: 'center', fit: false });
+    wire([[axm + 15, yT], [x1, yT], [x1, yM - 28]]);
+    // component
+    if (comp === 'res') { c.fillStyle = C.paper; c.fillRect(x1 - 9, yM - 28, 18, 56); c.strokeStyle = C.ink; c.lineWidth = 2; c.strokeRect(x1 - 9, yM - 28, 18, 56); rich(c, '47 Ω resistor', x1 + 16, yM - 40, { size: 10.5, color: C.ink2 }); }
+    else if (comp === 'lamp') { c.beginPath(); c.arc(x1, yM, 18, 0, TAU); c.fillStyle = flowing ? alpha('#ffd43b', clamp(Math.abs(I) / 0.3, 0, 1)) : C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); line(c, [[x1 - 12, yM - 12], [x1 + 12, yM + 12]], { color: C.ink, width: 1.5 }); line(c, [[x1 + 12, yM - 12], [x1 - 12, yM + 12]], { color: C.ink, width: 1.5 }); wire([[x1, yM - 28], [x1, yM - 18]]); wire([[x1, yM + 18], [x1, yM + 28]]); rich(c, 'filament lamp 6 V 0.3 A', x1 + 24, yM - 30, { size: 10.5, color: C.ink2 }); }
+    else { c.beginPath(); c.moveTo(x1 - 12, yM - 10); c.lineTo(x1 + 12, yM - 10); c.lineTo(x1, yM + 10); c.closePath(); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); line(c, [[x1 - 12, yM + 10], [x1 + 12, yM + 10]], { color: C.ink, width: 2.4 }); wire([[x1, yM - 28], [x1, yM - 10]]); wire([[x1, yM + 10], [x1, yM + 28]]); rich(c, 'diode', x1 + 18, yM - 26, { size: 10.5, color: C.ink2 }); c.fillStyle = C.paper; c.fillRect(x1 - 26, yT - 7, 40, 14); c.strokeStyle = C.ink; c.strokeRect(x1 - 26, yT - 7, 40, 14); rich(c, '100 Ω protective', x1 - 6, yT - 18, { size: 10, color: C.ink2, align: 'center' }); }
+    wire([[x1, yM + 28], [x1, yM + 40], [pdx0, yM + 40]]);
+    // voltmeter across component
+    const vx = x1 + (nar ? 46 : 70); wire([[x1, yM - 34], [vx, yM - 34], [vx, yM - 16]]); wire([[x1, yM + 34], [vx, yM + 34], [vx, yM + 16]]);
+    c.beginPath(); c.arc(vx, yM, 16, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); rich(c, 'V', vx, yM, { size: 13, w: 700, color: C.ink, align: 'center', fit: false });
+    if (flowing) flowDots(c, [[wx, yB - 30], [wx, yT], [x1, yT], [x1, yM + 40], [pdx0, yM + 40]], performance.now() / 4000 * Math.sign(Vs || 1), 10, C.cyan, 2);
+    // meters
+    const mI = flowing ? meterI(I) : last ? last[1] : 0, mx = nar ? 14 : W - 130, mw = nar ? (W - 40) / 2 : 118, my2 = nar ? 34 : 76, mx2 = nar ? 26 + mw : mx;
+    meterBox(c, mx, nar ? 34 : 14, mw, flowing ? fix(v, 2) + ' V' : last ? fix(last[0], 2) + ' V' : '0.00 V', 'voltmeter', flowing ? '#7CFC9A' : '#ffd479');
+    meterBox(c, mx2, my2, mw, mI == null ? '1   .  ' : range === 'A' ? fix(mI / 1000, 2) + ' A' : fix(mI, 1) + ' mA', `ammeter (${range} range)`, mI == null ? '#ff6b6b' : flowing ? '#7CFC9A' : '#ffd479');
+    if (comp === 'res' && heat > 2) rich(c, `resistor warming: +${fix(heat, 0)} K`, mx2 + mw / 2, my2 + 64, { size: 10.5, color: C.red, align: 'center' });
+    rich(c, `supply ${fix(Vs, 1)} V`, 14, 18, { size: 14, w: 700, color: C.blue, mono: true });
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Seg(g1, { label: 'Component', options: [['res', 'Resistor'], ['lamp', 'Lamp'], ['diode', 'Diode']], value: comp, onchange: v => { comp = v; R.clear(); heat = 0; on = false; msg = 'New component: table cleared.'; } });
+  Slider(g1, { id: 'iv-v', label: 'Supply (slider on the potential divider)', min: -6, max: 6, step: 0.1, value: Vs, fmt: v => fix(v, 1) + ' V', oninput: v => { Vs = v; } });
+  Seg(g1, { label: 'Ammeter range', options: [['mA', '200 mA (0.1 mA)'], ['A', '10 A (0.01 A)']], value: range, onchange: v => range = v });
+  const b = Btns(g1); Btn(b, 'Switch on & read', () => { if (on === 'held') finish(); else if (!on) read(); }, 'pri'); Btn(b, 'Switch off', () => { on = false; });
+  Switch(g1, { label: 'Leave the current on between readings', value: leaveOn, onchange: v => { leaveOn = v; if (!v) on = false; } });
+  Note(g1, 'Negative values: drag the supply below 0 (that reverses the connections). For the diode take lots of readings between 0.5 V and 0.8 V.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2);
+  Btn(b2, 'Fill in the rest for me', () => { const list2 = comp === 'diode' ? [-4, -2, 0.5, 1, 1.5, 2, 3, 4, 5, 6] : [-6, -4, -2, -1, 1, 2, 3, 4, 5, 6]; if (comp === 'lamp') range = 'A'; for (const vs of list2) { const [v, I] = solve(vs), mI = meterI(I); if (mI != null) R.add(Math.round(v * 100) / 100, mI); } });
+  Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (1.11.4)', list(['Use the rheostat as a <b>potential divider</b> so the pd can be varied smoothly from 0 V.', 'Ammeter in series with the component; voltmeter in parallel across the component only.', 'Take readings over the whole range, then reverse the supply connections for negative values.', 'Switch off between readings so the resistor doesn’t heat up (for the lamp, heating is the point).', 'Diode: protective resistor in series, a milliammeter, and closely spaced readings around 0.6–0.7 V.', 'Plot I (y) against V (x). Resistor: straight line through origin, gradient 1/R.'], true), 'wide');
+  Evaluate(P, [
+    ['Why use a potential divider rather than a variable resistor in series?', ['The pd can be varied all the way down to 0 V', 'It uses less energy', 'It protects the ammeter', 'It doubles the current'], 'A series rheostat can never bring the pd to zero; a potential divider can.'],
+    ['The lamp’s I–V graph curves towards the V-axis. Why?', ['As I rises the filament heats up, so its resistance increases', 'The ammeter is non-linear', 'The lamp has internal resistance', 'The voltmeter draws current'], 'Hotter metal → more lattice vibration → more collisions → higher R.'],
+    ['You leave the current on through the resistor between readings. What happens?', ['It warms up, its resistance rises and later readings of I are too low', 'Nothing: resistors are ohmic', 'The ammeter overloads', 'The pd falls to zero'], 'Ohm’s law only applies at constant temperature.'],
+    ['Why put a protective resistor in series with the diode?', ['Above ~0.7 V the diode current rises so steeply it could burn out', 'To make the graph straight', 'To reverse-bias it', 'To measure the current'], 'It limits the forward current.'],
+    ['The ammeter has ranges 200 mA (0.1 mA) and 10 A (0.01 A). For the 47 Ω resistor at up to 6 V, which and why?', ['200 mA: max current ~130 mA, and its resolution is 100× better', '10 A: it’s safer', 'Either: the reading is the same', '10 A: higher range means more accurate'], 'Choose the most sensitive range that doesn’t overload.'],
+  ]);
+}
+
+/* ---------- 1.11.5 resistivity ---------- */
+function mountResistivity(P, L) {
+  Kit(P, [['Constantan wire on a metre rule', true, 'constantan’s resistivity barely changes with temperature'], ['Micrometer screw gauge', true, 'diameter ≈ 0.4 mm: you need 0.01 mm resolution'], ['Ammeter', true, 'in series'], ['Voltmeter', true, 'across the length l, between the end and the clip'], ['Crocodile clip (flying lead)', true, 'sets the length l'], ['Low-voltage d.c. supply', true, 'keep the current small'], ['Vernier calipers (0.1 mm)', false, '0.1 mm on a 0.4 mm wire is a 25% uncertainty'], ['Thermometer', false, 'not needed: keep the current low instead'], ['Copper wire', false, 'its resistance is tiny and changes a lot with temperature']]);
+  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 280, maxH: 420, mobileAspect: 1.05 });
+  const rho = 4.9e-7, dTrue = 0.376e-3, Rc = 0.15;
+  const M = Micrometer(P, L, { d: dTrue * 1000, zero: 0.02 });
+  let l = 0.5, Vsup = 1.5, on = false, settle = 0, msg = 'Measure the diameter first, then set l with the clip and read the meters.', lastV = 0, lastI = 0;
+  const Rw = x => rho * x / (Math.PI * dTrue * dTrue / 4) + Rc;
+  const R = Results(P, L, {
+    iv: { h: 'l / m', sym: 'l', dp: 3 }, rd: { h: 'R / Ω', dp: 2 }, demo: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9], reps: 3, minRows: 6, span: 0.6, spanTxt: '0.60 m', anom: 0.08,
+    cols: [], x: { h: 'l / m', f: x => x }, y: { h: 'R / Ω', f: (x, m) => m }, x0: 0, y0: 0,
+    start: 'Clip at a length l and press <b>Switch on & read</b>. R = V ÷ I is worked out for you.', gunit: 'Ω m⁻¹', graphHint: 'R = (ρ/A) l: gradient = ρ/A. A small positive intercept is contact resistance at the clip.',
+    extraChecks: () => [[M.n() >= 5, 'Diameter measured at ≥ 5 places'], [M.zeroDone(), 'Zero error checked and removed']],
+    result: { name: 'ρ', accepted: 4.9, tol: 0.05, from: m => { const d = M.d(); return d ? m * Math.PI * d * d / 4 * 1e7 : NaN; }, how: m => { const d = M.d(); return d ? `ρ = gradient × A = ${num(m, 3)} × π(${fix(d * 1000, 3)} × 10⁻³)²/4` : 'Measure the diameter with the micrometer to get A.'; }, fmt: v => `${fix(v, 2)} × 10⁻⁷ Ω m` },
+  });
+  function read() {
+    if (on) return; if (R.count(l) >= 3) { msg = `Three readings at ${fix(l, 3)} m: move the clip.`; return; }
+    on = true; settle = 0;
+  }
+  const geo = () => { const W = S.w, H = S.h, x0 = W * 0.08, px = W * 0.84, y = H * 0.36; return { W, H, x0, px, y }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(), cx = g.x0 + l * g.px; return !on && Math.abs(x - cx) < 30 && Math.abs(y - g.y) < 40 ? 'clip' : null; }, move: (k, x) => { const g = geo(); l = clamp(Math.round((x - g.x0) / g.px / 0.05) * 0.05, 0.1, 0.95); } });
+  L.loop(dt => {
+    if (on) { settle += dt * 2.5; if (settle >= 1) { const Rt = Rw(l + gauss() * 0.002), I = Vsup / (Rt + 3), heatF = 1 + 0.012 * I * I; const Iread = Math.round(I * 100) / 100, Vread = Math.round(I * Rt * heatF * 100) / 100; lastV = Vread; lastI = Iread; const Rv = Iread ? Math.round(Vread / Iread * 100) / 100 : NaN; const n = R.add(l, Rv); msg = `V = ${fix(Vread, 2)} V, I = ${fix(Iread, 2)} A → R = ${fix(Rv, 2)} Ω (${n} of 3).${I > 0.6 ? ' High current: the wire warms up.' : ''}`; on = false; } }
+    const g = geo(), c = S.begin(), C = Theme.c;
+    benchRule(c, g.x0, g.y + 10, g.px, 100);
+    line(c, [[g.x0, g.y], [g.x0 + g.px, g.y]], { color: '#c98b3a', width: 2.2 });
+    const cx = g.x0 + l * g.px;
+    // clip
+    c.fillStyle = '#e5484d'; c.beginPath(); c.moveTo(cx - 6, g.y - 22); c.lineTo(cx + 6, g.y - 22); c.lineTo(cx + 2, g.y); c.lineTo(cx - 2, g.y); c.fill();
+    rich(c, on ? 'clip' : '↔ drag clip', cx, g.y - 30, { size: 10.5, color: C.muted, align: 'center' });
+    // circuit below
+    const yb = g.H * 0.78, wcol = on ? C.orange : C.ink2;
+    line(c, [[g.x0, g.y], [g.x0, yb], [g.x0 + g.px * 0.25, yb]], { color: wcol, width: 1.8 }); line(c, [[cx, g.y - 22], [cx, g.y - 44], [g.x0 + g.px * 0.98, g.y - 44], [g.x0 + g.px * 0.98, yb], [g.x0 + g.px * 0.6, yb]], { color: wcol, width: 1.8 });
+    rrect(c, g.x0 + g.px * 0.25, yb - 14, g.px * 0.14, 28, 4); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.stroke(); rich(c, 'supply', g.x0 + g.px * 0.32, yb, { size: 10, color: C.ink2, align: 'center' });
+    line(c, [[g.x0 + g.px * 0.39, yb], [g.x0 + g.px * 0.6, yb]], { color: wcol, width: 1.8 });
+    c.beginPath(); c.arc(g.x0 + g.px * 0.5, yb, 13, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); rich(c, 'A', g.x0 + g.px * 0.5, yb, { size: 12, w: 700, color: C.ink, align: 'center', fit: false });
+    // voltmeter leads
+    line(c, [[g.x0 + 4, g.y + 4], [g.x0 + 4, g.H * 0.6], [g.x0 + g.px * 0.7, g.H * 0.6]], { color: C.blue, width: 1.2, dash: [4, 3] }); line(c, [[cx + 3, g.y - 4], [cx + 18, g.y + 40], [cx + 18, g.H * 0.6], [g.x0 + g.px * 0.7 + 26, g.H * 0.6]], { color: C.blue, width: 1.2, dash: [4, 3] });
+    c.beginPath(); c.arc(g.x0 + g.px * 0.7 + 13, g.H * 0.6, 12, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.blue; c.lineWidth = 2; c.stroke(); rich(c, 'V', g.x0 + g.px * 0.7 + 13, g.H * 0.6, { size: 11, w: 700, color: C.blue, align: 'center', fit: false });
+    meterBox(c, g.W - 250, 8, 112, `${fix(on ? 0 : lastV, 2)} V`, null, '#7CFC9A'); meterBox(c, g.W - 128, 8, 112, `${fix(on ? 0 : lastI, 2)} A`, null, '#ffd479');
+    rich(c, `l = ${fix(l, 3)} m`, 14, 18, { size: 14, w: 700, color: C.blue, mono: true });
+    rich(c, msg, 14, g.H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2b · Take the readings');
+  const b = Btns(g1); Btn(b, 'Switch on & read', read, 'pri');
+  Slider(g1, { id: 'rs-v', label: 'Supply pd', min: 0.5, max: 4, step: 0.5, value: Vsup, fmt: v => fix(v, 1) + ' V', oninput: v => Vsup = v });
+  Note(g1, 'Trade-off: a bigger current gives readings with smaller % uncertainty, but heats the wire. Around 0.3–0.5 A is sensible. Switch off between readings.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => { const Rt = Rw(x + gauss() * 0.002), I = Vsup / (Rt + 3); return Math.round(Math.round(I * Rt * 100) / Math.round(I * 100) * 100) / 100; })); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (1.11.5)', list(['Check the micrometer’s zero error. Measure the diameter at several points along the wire, in two perpendicular directions; take the mean.', 'A = πd²/4. The diameter is squared, so its % uncertainty counts twice.', 'Connect ammeter in series; voltmeter between the fixed end (0 cm) and the crocodile clip.', 'Keep the current small and switch off between readings so the temperature stays constant.', 'Plot R against l: gradient = ρ/A, so ρ = gradient × A. An intercept is contact resistance and does not affect the gradient.'], true), 'wide');
+  Evaluate(P, [
+    ['Why measure the diameter at several places and in two directions?', ['The wire may not be uniform or perfectly round; the mean is more representative', 'To find the zero error', 'To make A bigger', 'It is quicker'], 'Averages out variations in cross-section.'],
+    ['The micrometer reads +0.02 mm with the jaws closed and you forget to correct it. Effect on ρ?', ['d too big → A too big → ρ too big (by ~11%)', 'ρ too small', 'No effect: it cancels', 'Only the intercept changes'], 'ρ = gradient × πd²/4: a 5% error in d is a ~11% error in ρ.'],
+    ['The R–l graph has a small positive intercept. Most likely cause?', ['Contact resistance at the clip and connections', 'Zero error on the micrometer', 'The wire heating up', 'A random error'], 'A constant extra resistance in series shifts the line up; the gradient is unchanged.'],
+    ['Why is the % uncertainty in A larger than in d?', ['A ∝ d², so the % uncertainty doubles', 'A is a derived quantity', 'Because π is irrational', 'It isn’t'], 'Powers multiply the % uncertainty.'],
+    ['Why switch off between readings?', ['The current heats the wire, raising its resistivity', 'To save the battery', 'To reset the meters', 'To stop the clip moving'], 'Keep temperature constant (a control variable).'],
+  ]);
+}
+
+/* ---------- 1.12.2 emf and internal resistance ---------- */
+function mountEMF(P, L) {
+  Kit(P, [['Cell in a holder', true, 'the thing being tested'], ['Resistance box / variable resistor', true, 'changes the current'], ['Ammeter', true, 'in series'], ['High-resistance voltmeter', true, 'across the cell’s terminals: reads the terminal pd'], ['Switch', true, 'so you can switch off between readings'], ['Protective resistor 1 Ω', false, 'not needed: the resistance box never goes below 1 Ω'], ['Low-resistance voltmeter', false, 'it would draw current and read low'], ['Potential divider', false, 'not needed here: the cell is the supply']]);
+  const S = L.stage(P.stageBox, { aspect: 1.7, minH: 320, maxH: 460, mobileAspect: 1.0 });
+  const E = 1.52, r0 = 0.9;
+  let Rx = 4, closed = false, leaveOn = false, rr = r0, settle = 0, msg = 'Set the resistance, close the switch and read both meters.', lastV = E, lastI = 0;
+  const R = Results(P, L, {
+    iv: { h: 'R / Ω', sym: 'R', dp: 1 }, rd: { h: 'V / V', dp: 2 }, demo: [1, 1.5, 2, 3, 4, 6, 8, 12], reps: 3, minRows: 6, span: 5, spanTxt: '5 Ω', anom: 0.04,
+    cols: [{ h: 'I / A', f: (x, m) => m / x, dp: 3 }], x: { h: 'I / A', f: (x, m) => m / x }, y: { h: 'V / V', f: (x, m) => m }, x0: 0,
+    start: 'Pick R, then <b>Close switch & read</b>. I = V ÷ R (it matches the ammeter).', gunit: 'V A⁻¹', graphHint: 'V = E − Ir: straight line, gradient −r, y-intercept E.',
+    extraChecks: out => [[!!out && Math.abs(out.cB - E) / E < 0.03, 'E read from the y-intercept (within 3%)']],
+    result: { name: 'r', accepted: r0, tol: 0.08, from: m => -m, how: (m, c) => `V = E − Ir. y-intercept: <b>E = ${fix(c, 2)} V</b>. Gradient = −r, so r = −(${num(m, 3)})`, fmt: v => `${fix(v, 2)} Ω` },
+  });
+  function read() {
+    if (closed && !leaveOn) return; if (R.count(Rx) >= 3) { msg = `Three readings at ${fix(Rx, 1)} Ω: change R.`; return; }
+    closed = true; settle = 0;
+  }
+  L.loop(dt => {
+    if (closed) { const I = E / (Rx + rr); rr += leaveOn ? dt * 0.01 * I : 0; settle += dt * 2.5; if (settle >= 1 && settle < 50) { const V = Math.round((E - I * rr + gauss() * 0.003) * 100) / 100; lastV = V; lastI = Math.round(I * 100) / 100; if (R.count(Rx) < 3) { const n = R.add(Rx, V); msg = `V = ${fix(V, 2)} V, I = ${fix(lastI, 2)} A (${n} of 3 at ${fix(Rx, 1)} Ω).${leaveOn ? ' Switch left closed: the cell is running down.' : ''}`; } settle = 99; if (!leaveOn) closed = false; } }
+    else rr += (r0 - rr) * Math.min(1, dt * 0.2);
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, nar = W < 560;
+    const x0 = W * 0.12, x1 = W * (nar ? 0.6 : 0.55), yT = H * 0.24, yB = H * 0.74, wcol = closed ? C.orange : C.ink2, wire = p => line(c, p, { color: wcol, width: 2 });
+    // cell with internal r in dashed box
+    const cy = (yT + yB) / 2; c.setLineDash([5, 4]); c.strokeStyle = C.muted; c.lineWidth = 1; c.strokeRect(x0 - 30, cy - 60, 60, 120); c.setLineDash([]);
+    line(c, [[x0 - 14, cy - 34], [x0 + 14, cy - 34]], { color: C.ink, width: 2.5 }); line(c, [[x0 - 7, cy - 26], [x0 + 7, cy - 26]], { color: C.ink, width: 4 });
+    c.fillStyle = C.paper; c.fillRect(x0 - 7, cy + 4, 14, 32); c.strokeStyle = C.ink; c.lineWidth = 1.5; c.strokeRect(x0 - 7, cy + 4, 14, 32); rich(c, 'r', x0 + 12, cy + 20, { size: 11, color: C.ink2 });
+    rich(c, 'cell: E, r', x0, cy - 72, { size: 10.5, color: C.muted, align: 'center' });
+    wire([[x0, cy - 34], [x0, yT], [x0 + 60, yT]]); wire([[x0, cy - 26], [x0, cy + 4]]); wire([[x0, cy + 36], [x0, yB], [x1, yB], [x1, yT + 40]]);
+    // switch
+    dot(c, x0 + 60, yT, 3, C.ink2); dot(c, x0 + 100, yT, 3, C.ink2); line(c, [[x0 + 60, yT], closed ? [x0 + 100, yT] : [x0 + 96, yT - 20]], { color: C.ink, width: 2.4 }); rich(c, 'switch', x0 + 80, yT - 28, { size: 10, color: C.muted, align: 'center' });
+    // ammeter
+    wire([[x0 + 100, yT], [x0 + 140, yT]]); c.beginPath(); c.arc(x0 + 155, yT, 15, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); rich(c, 'A', x0 + 155, yT, { size: 12, w: 700, color: C.ink, align: 'center', fit: false });
+    wire([[x0 + 170, yT], [x1, yT], [x1, yT + 10]]);
+    c.fillStyle = C.paper; c.fillRect(x1 - 9, yT + 10, 18, 30); c.strokeStyle = C.ink; c.lineWidth = 2; c.strokeRect(x1 - 9, yT + 10, 18, 30); arrow(c, x1 - 18, yT + 40, x1 + 18, yT + 10, { color: C.ink, width: 1.4, head: 5 }); rich(c, `R = ${fix(Rx, 1)} Ω`, x1 + 16, yT + 26, { size: 11, color: C.ink2 });
+    // voltmeter across terminals
+    const vx = x0 + (nar ? 70 : 90);     line(c, [[x0, yT + 4], [x0 - 50, yT + 4], [x0 - 50, cy - 16]], { color: C.blue, width: 1.4, dash: [4, 3] }); line(c, [[x0, yB - 4], [x0 - 50, yB - 4], [x0 - 50, cy + 16]], { color: C.blue, width: 1.4, dash: [4, 3] });
+    c.beginPath(); c.arc(x0 - 50, cy, 15, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.blue; c.lineWidth = 2; c.stroke(); rich(c, 'V', x0 - 50, cy, { size: 12, w: 700, color: C.blue, align: 'center', fit: false });
+    if (closed) flowDots(c, [[x0, cy - 34], [x0, yT], [x1, yT], [x1, yB], [x0, yB], [x0, cy + 36]], performance.now() / 3000, 12, C.cyan, 2);
+    meterBox(c, W - 128, 14, 114, `${fix(closed ? lastV : E, 2)} V`, 'terminal pd', closed ? '#7CFC9A' : '#ffd479');
+    meterBox(c, W - 128, 76, 114, `${fix(closed ? lastI : 0, 2)} A`, 'current', closed ? '#7CFC9A' : '#ffd479');
+    rich(c, closed ? `lost volts Ir = ${fix(E - lastV, 2)} V` : 'open circuit: V reads the emf', W - 70, 142, { size: 10.5, color: C.muted, align: 'center' });
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Slider(g1, { id: 'em-r', label: 'Resistance box R', min: 1, max: 12, step: 0.5, value: Rx, fmt: v => fix(v, 1) + ' Ω', oninput: v => { Rx = v; if (leaveOn && closed) settle = 0; } });
+  const b = Btns(g1); Btn(b, 'Close switch & read', () => { if (leaveOn && closed) { settle = 0; return; } read(); }, 'pri'); Btn(b, 'Open switch', () => { closed = false; });
+  Switch(g1, { label: 'Leave the switch closed between readings', value: leaveOn, onchange: v => { leaveOn = v; if (!v) closed = false; } });
+  Note(g1, 'Large currents (small R) drain the cell and warm it, so its r changes. Close the switch only while you read.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((E - E / (x + r0) * r0 + gauss() * 0.003) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (1.12.2)', list(['Cell in series with an ammeter, switch and variable resistor; high-resistance voltmeter across the cell’s terminals.', 'Vary R to get a range of currents; record V and I each time. Repeat and average.', 'Keep currents small and switch off between readings so r stays constant.', 'Plot V (y) against I (x): y-intercept = E, gradient = −r.', 'On open circuit a high-resistance voltmeter reads (almost) the emf.'], true), 'wide');
+  Evaluate(P, [
+    ['On the V–I graph, what is the y-intercept?', ['The emf E (the terminal pd when I = 0)', 'The internal resistance', 'The lost volts', 'The current when V = 0'], 'V = E − Ir: at I = 0, V = E.'],
+    ['Why leave the switch open between readings?', ['A continuous current heats and drains the cell, so E and r change', 'To protect the voltmeter', 'To reset the ammeter', 'It doesn’t matter'], 'Keep E and r constant during the experiment.'],
+    ['The voltmeter has a fairly low resistance. Effect?', ['It draws current itself, so it reads slightly less than the true terminal pd', 'It reads the emf', 'No effect', 'The ammeter reads zero'], 'An ideal voltmeter has infinite resistance.'],
+    ['What does the gradient of V against I give?', ['−r', 'E', '1/r', 'R'], 'V = −rI + E: gradient −r.'],
+    ['Why avoid very small values of R?', ['The current is large, so the cell heats and runs down quickly', 'The voltmeter overloads', 'The graph curves upward', 'R would be negative'], 'Big I means big power dissipated in r.'],
+  ]);
+}
+
+/* =================== AS 2 practicals =================== */
+/* ---------- 2.2.2 refractive index of a glass block ---------- */
+function mountRefractive(P, L) {
+  Kit(P, [['Rectangular glass block', true, 'the material under test'], ['Ray box with single slit', true, 'gives a narrow ray to trace'], ['Protractor', true, 'measure i and r from the normal'], ['Sharp pencil + ruler', true, 'thin, accurate lines and crosses'], ['Sheet of white paper', true, 'draw round the block and trace the rays'], ['Laser pointer without supervision', false, 'eye hazard; a ray box is enough'], ['Converging lens', false, 'that is the focal-length practical'], ['Micrometer', false, 'you are measuring angles, not small lengths']]);
+  const S = L.stage(P.stageBox, { aspect: 1.45, minH: 360, maxH: 520, mobileAspect: 0.95 });
+  const n = 1.50;
+  let iDeg = 40, marks = 'far', msg = 'Drag the ray box round to set i, then trace the ray and measure r.', shownR = null;
+  const R = Results(P, L, {
+    iv: { h: 'i / °', sym: 'i', dp: 0 }, rd: { h: 'r / °', dp: 1 }, demo: [10, 20, 30, 40, 50, 60, 70], reps: 3, minRows: 6, span: 40, spanTxt: '40°', anom: 0.08,
+    cols: [{ h: 'sin i', f: x => Math.sin(x * DEG), dp: 3 }, { h: 'sin r', f: (x, m) => Math.sin(m * DEG), dp: 3 }],
+    x: { h: 'sin r', f: (x, m) => Math.sin(m * DEG) }, y: { h: 'sin i', f: x => Math.sin(x * DEG) }, x0: 0, y0: 0,
+    start: 'Set i and press <b>Trace ray & measure r</b>.', gunit: '', graphHint: 'Snell’s law: sin i = n sin r. sin i against sin r is a straight line through the origin, gradient n.',
+    extraChecks: () => [[marks === 'far', 'Ray marked with crosses far apart']],
+    result: { name: 'n', accepted: n, tol: 0.03, from: m => m, how: m => `sin i = n sin r, so n = gradient = ${num(m, 3)}`, fmt: v => fix(v, 3) },
+  });
+  function trace() {
+    if (R.count(iDeg) >= 3) { msg = `Three readings at i = ${iDeg}°: change the angle.`; return; }
+    const rT = Math.asin(Math.sin(iDeg * DEG) / n) / DEG, sd = marks === 'far' ? 0.45 : 1.8;
+    const r = Math.round((rT + gauss() * sd + (Math.random() < 0.05 ? 4 : 0)) * 2) / 2; shownR = r;
+    const k = R.add(iDeg, r); msg = `r = ${fix(r, 1)}° (${k} of 3 at i = ${iDeg}°). Protractor read to the nearest 0.5°.`;
+  }
+  const geo = () => { const W = S.w, H = S.h, bw = Math.min(W * 0.5, 300), bh = Math.min(H * 0.42, 190), bx = W * 0.5 - bw / 2, by = H * 0.48; return { W, H, bw, bh, bx, by, px: W * 0.5 - bw * 0.1, py: by }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(), Lr = Math.min(g.H * 0.36, 170), bx2 = g.px - Lr * Math.sin(iDeg * DEG), by2 = g.py - Lr * Math.cos(iDeg * DEG); return hyp(x - bx2, y - by2) < 44 ? 'box' : null; }, move: (k, x, y) => { const g = geo(); const a = Math.atan2(g.px - x, g.py - y) / DEG; iDeg = clamp(Math.round(a / 5) * 5, 10, 75); } });
+  L.loop(() => {
+    const g = geo(), c = S.begin(), C = Theme.c;
+    c.fillStyle = Theme.isDark() ? '#1b2230' : '#ffffff'; c.fillRect(g.W * 0.06, 10, g.W * 0.88, g.H - 44);
+    // block
+    c.fillStyle = alpha('#7fd1e8', 0.28); c.fillRect(g.bx, g.by, g.bw, g.bh); c.strokeStyle = C.ink; c.lineWidth = 1.5; c.strokeRect(g.bx, g.by, g.bw, g.bh);
+    // normal
+    line(c, [[g.px, g.by - 120], [g.px, g.by + g.bh + 60]], { color: C.muted, width: 1, dash: [6, 5] }); rich(c, 'normal', g.px + 4, g.by - 110, { size: 10, color: C.muted });
+    const rr = Math.asin(Math.sin(iDeg * DEG) / n);
+    const Lr = Math.min(g.H * 0.36, 170), sx = g.px - Lr * Math.sin(iDeg * DEG), sy = g.py - Lr * Math.cos(iDeg * DEG);
+    const ex = g.px + g.bh * Math.tan(rr), ey = g.by + g.bh;
+    line(c, [[sx, sy], [g.px, g.py]], { color: '#e5484d', width: 2.2 }); line(c, [[g.px, g.py], [ex, ey]], { color: '#e5484d', width: 2.2 });
+    const ex2 = ex + 70 * Math.sin(iDeg * DEG), ey2 = ey + 70 * Math.cos(iDeg * DEG); line(c, [[ex, ey], [ex2, ey2]], { color: '#e5484d', width: 2.2 });
+    line(c, [[g.px, g.py], [g.px + (ey2 - g.py) * Math.tan(iDeg * DEG), ey2]], { color: alpha(C.muted, 0.6), width: 1, dash: [3, 4] });
+    rich(c, 'emerges parallel (lateral shift)', ex2 + 6, ey2, { size: 10, color: C.muted });
+    // crosses
+    const cross = (x, y) => { line(c, [[x - 4, y - 4], [x + 4, y + 4]], { color: C.ink, width: 1.4 }); line(c, [[x + 4, y - 4], [x - 4, y + 4]], { color: C.ink, width: 1.4 }); };
+    const f1 = marks === 'far' ? 0.85 : 0.25; cross(g.px - Lr * f1 * Math.sin(iDeg * DEG), g.py - Lr * f1 * Math.cos(iDeg * DEG)); cross(g.px - Lr * (f1 - (marks === 'far' ? 0.6 : 0.12)) * Math.sin(iDeg * DEG), g.py - Lr * (f1 - (marks === 'far' ? 0.6 : 0.12)) * Math.cos(iDeg * DEG));
+    // ray box
+    c.save(); c.translate(sx, sy); c.rotate(-iDeg * DEG + Math.PI); rrect(c, -16, -30, 32, 34, 4); c.fillStyle = C.ink2; c.fill(); c.restore(); rich(c, '↻ drag', sx - 30, sy - 26, { size: 10.5, color: C.muted, align: 'right' });
+    // angle arcs
+    c.strokeStyle = C.blue; c.lineWidth = 1.6; c.beginPath(); c.arc(g.px, g.py, 40, -Math.PI / 2 - iDeg * DEG, -Math.PI / 2); c.stroke(); rich(c, `i = ${iDeg}°`, g.px - 48, g.py - 52, { size: 12, color: C.blue, w: 700, align: 'right' });
+    c.strokeStyle = C.green; c.beginPath(); c.arc(g.px, g.py, 46, Math.PI / 2 - rr, Math.PI / 2); c.stroke(); rich(c, shownR != null ? `r ≈ ${fix(shownR, 1)}°` : 'r = ?', g.px + 12, g.py + 64, { size: 12, color: C.green, w: 700 });
+    rich(c, `glass block (n hidden)`, g.bx + g.bw - 6, g.by + g.bh - 12, { size: 10.5, color: C.muted, align: 'right' });
+    rich(c, msg, 14, g.H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const b = Btns(g1); Btn(b, 'Trace ray & measure r', trace, 'pri');
+  Slider(g1, { id: 'rf-i', label: 'Angle of incidence', min: 10, max: 75, step: 5, value: iDeg, fmt: v => v + '°', oninput: v => iDeg = v });
+  Seg(g1, { label: 'Mark each ray with two crosses', options: [['far', 'far apart'], ['close', 'close together']], value: marks, onchange: v => marks = v });
+  Note(g1, 'Join the crosses to find the ray, then join entry and exit points to get the ray inside the glass. Measure r from the <b>normal</b>.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((Math.asin(Math.sin(x * DEG) / n) / DEG + gauss() * 0.45) * 2) / 2)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (2.2.2)', list(['Draw round the block on white paper. Draw a normal where the ray will enter.', 'Shine a narrow ray at angle i to the normal; mark the incident and emergent rays with two crosses each, far apart.', 'Remove the block, join the points, draw the refracted ray inside, and measure r with a protractor.', 'Repeat for at least 6 angles from 10° to 70°.', 'Plot sin i against sin r: gradient = n.'], true), 'wide');
+  Evaluate(P, [
+    ['Why mark each ray with crosses far apart?', ['A small error in a cross position makes a smaller angle error', 'It looks neater', 'The ray is brighter there', 'To measure lateral displacement'], 'Same position error over a longer baseline → smaller angular uncertainty.'],
+    ['Why is a graph of sin i against sin r better than calculating n from one pair?', ['It uses all the data and shows up anomalies; the gradient averages out random errors', 'It removes systematic errors completely', 'It is required by Snell', 'It gives a bigger n'], 'Graphs average random error and reveal outliers.'],
+    ['Why use a narrow ray rather than a wide beam?', ['The edges are clearer, so the ray’s path is located precisely', 'It refracts more', 'It is brighter', 'It reduces n'], 'A thin ray gives a well-defined line.'],
+    ['At small angles of incidence the % uncertainty in r is…', ['larger, because the ±0.5° is a bigger fraction of a small angle', 'smaller', 'the same', 'zero'], 'Fixed absolute uncertainty, smaller value → bigger %.'],
+  ]);
+}
+
+/* ---------- 2.3.4 focal length of a converging lens ---------- */
+function mountFocal(P, L) {
+  Kit(P, [['Converging lens in a holder', true, 'the lens under test'], ['Illuminated object (cross-wires)', true, 'a sharp object to focus'], ['White screen', true, 'catch the real image'], ['Metre rule / optical bench', true, 'measure u and v'], ['Darkened room', true, 'a faint image is easier to focus'], ['Diverging lens', false, 'it can’t form a real image on a screen'], ['Plane mirror', false, 'not needed for the u–v method'], ['Protractor', false, 'no angles to measure']]);
+  const S = L.stage(P.stageBox, { aspect: 1.7, minH: 320, maxH: 470, mobileAspect: 1.0 });
+  const f = 15.0;
+  let u = 30, sc = 70, msg = 'Drag the lens to set u, then drag the screen until the image is sharpest.';
+  const vT = () => 1 / (1 / f - 1 / u);
+  const R = Results(P, L, {
+    iv: { h: 'u / cm', sym: 'u', dp: 1 }, rd: { h: 'v / cm', dp: 1 }, demo: [20, 25, 30, 35, 40, 50, 60], reps: 3, minRows: 6, span: 25, spanTxt: '25 cm', anom: 0.12,
+    cols: [{ h: '1/u / m⁻¹', f: x => 100 / x, dp: 2 }, { h: '1/v / m⁻¹', f: (x, m) => 100 / m, dp: 2 }],
+    x: { h: '1/u / m⁻¹', f: x => 100 / x }, y: { h: '1/v / m⁻¹', f: (x, m) => 100 / m }, x0: 0, y0: 0,
+    start: 'Set u, focus the image and press <b>Record v</b>.', gunit: '', graphHint: '1/f = 1/u + 1/v, so 1/v = −1/u + 1/f: gradient −1, both intercepts 1/f.',
+    extraChecks: out => [[!!out && Math.abs(out.mB + 1) < 0.08, 'Gradient close to −1']],
+    result: { name: 'f', accepted: f, tol: 0.04, from: (m, c) => 100 / c, how: (m, c) => `y-intercept = 1/f = ${num(c, 3)} m⁻¹, so f = 1 ÷ ${num(c, 3)} m`, fmt: v => `${fix(v, 1)} cm` },
+  });
+  function record() {
+    if (R.count(u) >= 3) { msg = `Three readings at u = ${fix(u, 1)} cm: move the lens.`; return; }
+    const v = Math.round((sc - u) * 10) / 10, k = R.add(u, v); const err = Math.abs(v - vT());
+    msg = `v = ${fix(v, 1)} cm recorded (${k} of 3).${err > 1.5 ? ' That image wasn’t really sharp…' : ''} Screen moved: refocus for the next repeat.`;
+    sc = clamp(sc + (Math.random() < 0.5 ? -1 : 1) * rand(6, 14), u + 8, 100);
+  }
+  const geo = () => { const W = S.w, H = S.h, x0 = Math.max(W * 0.06, 34), px = (W - x0 - 22) / 100, y = H * 0.4; return { W, H, x0, px, y }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(); if (Math.abs(y - g.y) > 70) return null; if (Math.abs(x - (g.x0 + u * g.px)) < 22) return 'lens'; if (Math.abs(x - (g.x0 + sc * g.px)) < 22) return 'scr'; return null; }, move: (k, x) => { const g = geo(), v = (x - g.x0) / g.px; if (k === 'lens') { u = clamp(Math.round(v), 18, 60); sc = Math.max(sc, u + 5); } else sc = clamp(Math.round(v * 10) / 10, u + 5, 100); } });
+  L.loop(() => {
+    const g = geo(), c = S.begin(), C = Theme.c;
+    benchRule(c, g.x0, g.y + 62, g.px * 100, 100);
+    // object box
+    rrect(c, g.x0 - 18, g.y - 30, 22, 60, 4); c.fillStyle = '#fbbf24'; c.fill(); line(c, [[g.x0 + 2, g.y - 14], [g.x0 + 2, g.y + 14]], { color: C.ink, width: 1.4 }); line(c, [[g.x0 - 6, g.y], [g.x0 + 10, g.y]], { color: C.ink, width: 1.4 }); rich(c, 'object', g.x0 - 8, g.y - 40, { size: 10, color: C.muted, align: 'center' });
+    // lens
+    const lx = g.x0 + u * g.px; c.beginPath(); c.ellipse(lx, g.y, 7, 44, 0, 0, TAU); c.fillStyle = alpha('#7fd1e8', 0.5); c.fill(); c.strokeStyle = C.ink; c.lineWidth = 1.5; c.stroke(); rich(c, 'lens ↔', lx, g.y - 54, { size: 10.5, color: C.muted, align: 'center' });
+    // screen
+    const sx = g.x0 + sc * g.px; c.fillStyle = Theme.isDark() ? '#d6dbe3' : '#ffffff'; c.fillRect(sx, g.y - 50, 6, 100); c.strokeStyle = C.ink2; c.strokeRect(sx, g.y - 50, 6, 100); rich(c, 'screen ↔', sx + 3, g.y - 58, { size: 10.5, color: C.muted, align: 'center' });
+    // light cone
+    const vt = vT(), ix = g.x0 + (u + vt) * g.px; c.fillStyle = alpha('#fde68a', 0.25); c.beginPath(); c.moveTo(g.x0 + 2, g.y); c.lineTo(lx, g.y - 40); c.lineTo(ix, g.y); c.lineTo(lx, g.y + 40); c.closePath(); c.fill();
+    if (sx > ix) { c.beginPath(); c.moveTo(ix, g.y); c.lineTo(sx, g.y - 40 * (sx - ix) / (ix - lx)); c.lineTo(sx, g.y + 40 * (sx - ix) / (ix - lx)); c.closePath(); c.fill(); }
+    rich(c, `u = ${fix(u, 1)} cm`, (g.x0 + lx) / 2, g.y + 100, { size: 11, color: C.blue, align: 'center', w: 700 }); rich(c, `v = ${fix(sc - u, 1)} cm`, (lx + sx) / 2, g.y + 100, { size: 11, color: C.green, align: 'center', w: 700 });
+    // image view on the screen (inset)
+    const bw = Math.min(150, g.W * 0.28), bx = g.W - bw - 12, by = 10, blur = Math.min(18, Math.abs(sc - u - vt) * 40 / Math.max(vt, 1) * 1.2), mag = clamp(vt / u, 0.3, 3);
+    rrect(c, bx, by, bw, bw * 0.62, 6); c.fillStyle = '#f5f1e6'; c.fill(); c.strokeStyle = C.ink2; c.stroke();
+    const cx = bx + bw / 2, cy = by + bw * 0.31, s = 18 * mag;
+    for (let k = 0; k < 10; k++) { const a = k / 10 * TAU, ox = Math.cos(a) * blur, oy = Math.sin(a) * blur; c.globalAlpha = blur < 0.5 ? 1 : 0.16; line(c, [[cx + ox, cy - s + oy], [cx + ox, cy + s + oy]], { color: '#7c2d12', width: 2 }); line(c, [[cx - s + ox, cy + oy], [cx + s + ox, cy + oy]], { color: '#7c2d12', width: 2 }); }
+    c.globalAlpha = 1; rich(c, blur < 1.2 ? 'sharp ✓' : 'blurred', cx, by + bw * 0.62 + 12, { size: 10.5, color: blur < 1.2 ? C.green : C.muted, align: 'center', w: 700 });
+    rich(c, msg, 14, g.H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const b = Btns(g1); Btn(b, 'Record v', record, 'pri');
+  const fine = Btns(g1); Btn(fine, 'Screen −1 mm', () => sc = clamp(Math.round((sc - 0.1) * 10) / 10, u + 5, 100)); Btn(fine, 'Screen +1 mm', () => sc = clamp(Math.round((sc + 0.1) * 10) / 10, u + 5, 100));
+  Note(g1, 'Real image only forms beyond f. Move the screen both ways through the sharpest point and take the middle: the image stays “sharp” over a small range.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((1 / (1 / f - 1 / x) + gauss() * 0.35) * 10) / 10)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (2.3.4)', list(['Quick estimate first: focus a distant window on the screen; that distance ≈ f.', 'Place the lens at distance u from the illuminated object; move the screen until the image is sharpest; measure v.', 'Approach the sharp position from both sides and take the mean; repeat 3 times.', 'Do this for at least 6 values of u (all greater than f).', 'Plot 1/v against 1/u: a straight line of gradient −1; both intercepts equal 1/f.'], true), 'wide');
+  Evaluate(P, [
+    ['Why does the image stay sharp over a small range of screen positions?', ['Depth of focus: the eye can’t see small amounts of blur, so v is uncertain by a few mm', 'The lens is thick', 'Refraction in the screen', 'The object moves'], 'That range is the uncertainty in v; approach from both sides and average.'],
+    ['Why must u be greater than f?', ['Otherwise no real image forms on the screen', 'Otherwise the image is upside down', 'The rule is too short', 'It makes v negative and bigger'], 'For u < f the image is virtual.'],
+    ['Measuring u and v from the edge of the lens holder rather than the lens centre causes…', ['a systematic error in both u and v', 'a random error', 'no error', 'a change in f'], 'Measure to the optical centre.'],
+    ['How do you find f from the graph?', ['1/f from the intercept on either axis', 'f from the gradient', 'f = gradient × u', 'f from the area under the line'], '1/v = −1/u + 1/f.'],
+  ]);
+}
+
+/* ---------- 2.4.2 stationary waves: speed of sound by resonance tube ---------- */
+function mountResonance(P, L) {
+  Kit(P, [['Tuning forks (256–512 Hz)', true, 'known frequencies'], ['Resonance tube in a tall cylinder of water', true, 'raising the tube changes the air column length'], ['Rubber bung / mallet', true, 'strike the fork on something soft, not the bench'], ['Metre rule', true, 'measure l from the water surface to the top of the tube'], ['Vernier calipers', true, 'measure the tube’s internal diameter for the end correction'], ['Signal generator only', false, 'you could use one with a loudspeaker, but forks are the set method here'], ['Microphone + data logger', false, 'your ears find the loudest point well enough'], ['Stopwatch', false, 'no timing needed']]);
+  const S = L.stage(P.stageBox, { aspect: 1.15, minH: 400, maxH: 600, mobileAspect: 0.85 });
+  const v = 343, e = 0.0105, FORKS = [256, 288, 320, 341.3, 384, 426.7, 480, 512];
+  let f = 384, lTube = 0.15, amp = 0, sound = false, ac = null, osc = null, gain = null, msg = 'Strike the fork, hold it over the tube and raise or lower the tube to find the loudest sound.';
+  const lRes = () => v / (4 * f) - e;
+  const loud = () => amp / (1 + ((lTube - lRes()) / 0.004) ** 2);
+  const R = Results(P, L, {
+    iv: { h: 'f / Hz', sym: 'f', dp: 1 }, rd: { h: 'l / m', dp: 3 }, demo: FORKS, reps: 3, minRows: 6, span: 150, spanTxt: '150 Hz', anom: 0.06,
+    cols: [{ h: '1/f / 10⁻³ s', f: x => 1000 / x, dp: 3 }], x: { h: '1/f / 10⁻³ s', f: x => 1000 / x }, y: { h: 'l / m', f: (x, m) => m }, x0: 0,
+    start: 'Find the first (shortest) resonance for each fork and press <b>Mark resonance</b>.', gunit: 'm per 10⁻³ s', graphHint: 'l + e = λ/4 = v/4f, so l = (v/4)(1/f) − e: gradient v/4, y-intercept −e.',
+    extraChecks: out => [[!!out && Math.abs(-out.cB - e) < 0.005, 'End correction from the intercept (≈ 10 mm)']],
+    result: { name: 'v', accepted: v, tol: 0.03, from: m => 4 * m * 1000, how: (m, c) => `gradient = v/4 → v = 4 × ${num(m, 3)} × 10³. Intercept = −e, so end correction e = ${fix(-c * 1000, 1)} mm`, fmt: x => `${fix(x, 0)} m s⁻¹` },
+  });
+  function mark() {
+    if (amp < 0.05) { msg = 'Strike the fork first: you can’t hear resonance with a silent fork.'; return; }
+    if (R.count(f) >= 3) { msg = `Three readings with the ${fix(f, 0)} Hz fork: change fork.`; return; }
+    const l = Math.round(lTube * 1000) / 1000, k = R.add(f, l);
+    msg = `l = ${fix(l, 3)} m (${k} of 3).${Math.abs(l - lRes()) > 0.006 ? ' Hmm, it wasn’t at its loudest there.' : ''} Tube moved: find it again for the repeat.`;
+    lTube = clamp(lTube + (Math.random() < 0.5 ? -1 : 1) * rand(0.03, 0.06), 0.05, 0.4);
+  }
+  function setSound(on) {
+    sound = on;
+    try { if (on && !ac) { const A = window.AudioContext || window.webkitAudioContext; ac = new A(); osc = ac.createOscillator(); gain = ac.createGain(); gain.gain.value = 0; osc.connect(gain); gain.connect(ac.destination); osc.start(); } } catch (_) { sound = false; }
+  }
+  L.cleanup(() => { try { osc && osc.stop(); ac && ac.close(); } catch (_) {} });
+  const geo = () => { const W = S.w, H = S.h, top = 70, sc = (H - 150) / 0.45, tx = W * 0.36; return { W, H, top, sc, tx }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(); return Math.abs(x - g.tx) < 40 && y > g.top - 20 && y < g.top + 0.45 * g.sc ? 'tube' : null; }, move: (k, x, y) => { const g = geo(); lTube = clamp(Math.round((y - g.top) / g.sc * 1000) / 1000, 0.04, 0.42); } });
+  L.loop(dt => {
+    amp *= Math.exp(-dt / 5);
+    if (sound && osc) { osc.frequency.value = f; gain.gain.value = 0.02 + 0.25 * loud(); } else if (gain) gain.gain.value = 0;
+    const g = geo(), c = S.begin(), C = Theme.c, wl = g.top + lTube * g.sc; // water level
+    // cylinder
+    const cw = 120; c.fillStyle = alpha('#7fd1e8', 0.35); c.fillRect(g.tx - cw / 2, wl, cw, g.H - 40 - wl); c.strokeStyle = C.ink2; c.lineWidth = 2; c.strokeRect(g.tx - cw / 2, g.top + 0.05 * g.sc, cw, g.H - 40 - g.top - 0.05 * g.sc);
+    // tube
+    c.strokeStyle = C.ink; c.lineWidth = 2; line(c, [[g.tx - 20, g.top], [g.tx - 20, g.H - 60]], { color: C.ink, width: 2 }); line(c, [[g.tx + 20, g.top], [g.tx + 20, g.H - 60]], { color: C.ink, width: 2 });
+    // standing wave envelope in air column (node at water, antinode just above top)
+    const Lc = lTube + e, k = Math.PI / 2 / Lc, A = 16 * clamp(loud() * 1.2 + amp * 0.15, 0, 1);
+    const env = []; for (let s = 0; s <= 40; s++) { const yy = wl - s / 40 * (wl - g.top + e * g.sc); const dist = (wl - yy) / g.sc; env.push([g.tx + A * Math.sin(k * dist) * Math.cos(performance.now() / 40), yy]); }
+    line(c, env, { color: C.violet, width: 2 }); line(c, env.map(([x, y]) => [2 * g.tx - x, y]), { color: C.violet, width: 2 });
+    rich(c, 'N', g.tx + 26, wl - 6, { size: 11, w: 700, color: C.violet }); rich(c, 'A', g.tx + 26, g.top - e * g.sc - 6, { size: 11, w: 700, color: C.violet });
+    // fork
+    const fx = g.tx, fy = g.top - 34; line(c, [[fx - 6, fy - 30], [fx - 6, fy]], { color: '#8b95a1', width: 4 }); line(c, [[fx + 6, fy - 30], [fx + 6, fy]], { color: '#8b95a1', width: 4 }); line(c, [[fx, fy], [fx, fy + 18]], { color: '#8b95a1', width: 4 });
+    if (amp > 0.05) for (let q = 1; q <= 3; q++) { c.strokeStyle = alpha(C.orange, amp * 0.6 / q); c.lineWidth = 1.5; c.beginPath(); c.arc(fx, fy - 15, 10 + q * 8 + (performance.now() / 30 % 8), -0.6, 0.6); c.stroke(); c.beginPath(); c.arc(fx, fy - 15, 10 + q * 8 + (performance.now() / 30 % 8), Math.PI - 0.6, Math.PI + 0.6); c.stroke(); }
+    rich(c, `${fix(f, 1)} Hz fork`, fx + 22, fy - 22, { size: 11, color: C.ink2 });
+    // rule beside
+    const rx = g.tx + cw / 2 + 24; c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(rx, g.top, 22, 0.45 * g.sc); c.strokeStyle = C.ink2; c.lineWidth = 1; c.strokeRect(rx + 0.5, g.top + 0.5, 21, 0.45 * g.sc);
+    for (let q = 0; q <= 45; q++) { const y = g.top + q / 100 * g.sc; line(c, [[rx, y], [rx + (q % 5 ? 5 : 10), y]], { color: C.ink2, width: 1 }); if (q % 5 === 0) rich(c, String(q), rx + 11, y, { size: 9, mono: true, color: C.ink2, fit: false }); }
+    line(c, [[g.tx + 20, wl], [rx, wl]], { color: C.blue, width: 1, dash: [4, 3] }); line(c, [[g.tx + 20, g.top], [rx, g.top]], { color: C.blue, width: 1, dash: [4, 3] });
+    rich(c, `l = ${fix(lTube, 3)} m`, 14, 18, { size: 14, w: 700, color: C.blue, mono: true }); rich(c, '↕ drag the tube', g.tx - 30, g.top + 30, { size: 10.5, color: C.muted, align: 'right' });
+    // loudness meter
+    const lv = loud(), mx = g.W - 46, mh = Math.min(220, g.H - 120); rrect(c, mx, 20, 24, mh, 6); c.fillStyle = alpha(C.ink2, 0.15); c.fill(); c.fillStyle = lv > 0.8 ? C.green : C.orange; c.fillRect(mx + 3, 20 + mh * (1 - lv), 18, mh * lv); rich(c, 'loudness', mx + 12, mh + 34, { size: 10, color: C.muted, align: 'center' });
+    rich(c, msg, 14, g.H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const sel = el('select', { class: 'sel', 'aria-label': 'tuning fork' }, FORKS.map(x => el('option', { value: x }, `${fix(x, 1)} Hz`))); sel.value = String(f); sel.onchange = () => { f = +sel.value; amp = 0; }; g1.append(el('label', { class: 'ctl-head' }, 'Tuning fork'), sel);
+  const b = Btns(g1); Btn(b, 'Strike fork', () => { amp = 1; msg = 'Fork ringing: move the tube to find the loudest point.'; }); Btn(b, 'Mark resonance', mark, 'pri');
+  const fine = Btns(g1); Btn(fine, 'Tube up 1 mm', () => lTube = clamp(Math.round((lTube + 0.001) * 1000) / 1000, 0.04, 0.42)); Btn(fine, 'Tube down 1 mm', () => lTube = clamp(Math.round((lTube - 0.001) * 1000) / 1000, 0.04, 0.42));
+  Switch(g1, { label: 'Play the sound (headphones)', value: sound, onchange: setSound });
+  Note(g1, 'Start with the tube low and raise it slowly: the <b>first</b> loud point is the λ/4 resonance. A node forms at the water, an antinode just above the open end.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((v / (4 * x) - e + gauss() * 0.0015) * 1000) / 1000)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (2.4.2)', list(['Strike the fork on a rubber bung and hold it just above the open end of the tube.', 'Raise the tube from low down until the sound is loudest: the first resonance. Move through it both ways and take the mean length l.', 'Repeat with at least 6 forks.', 'First resonance: l + e = λ/4, with e ≈ 0.6r the end correction. Since v = fλ: l = (v/4)(1/f) − e.', 'Plot l against 1/f: gradient v/4, y-intercept −e.'], true), 'wide');
+  Evaluate(P, [
+    ['Why is there an “end correction”?', ['The antinode forms slightly above the open end, so the air column is effectively longer than l', 'The water surface vibrates', 'The fork is not exactly on frequency', 'Sound travels faster in the tube'], 'λ/4 = l + e; the graph’s intercept gives e without measuring it directly.'],
+    ['How does plotting l against 1/f deal with the end correction?', ['e only shifts the intercept; v comes from the gradient', 'It makes e zero', 'It doubles v', 'It doesn’t: you must calculate e first'], 'A constant systematic error moves the line, not its slope.'],
+    ['What is at the water surface?', ['A node (the air can’t move there)', 'An antinode', 'A compression only', 'Nothing in particular'], 'Closed end → displacement node.'],
+    ['Why strike the fork on a rubber bung, not the bench?', ['A hard surface excites overtones and can damage the fork', 'It is quieter', 'To change its frequency', 'For safety from glass'], 'You want a pure single frequency.'],
+    ['A second, longer resonance is found at l₂. What is l₂ − l₁?', ['λ/2', 'λ/4', 'λ', '3λ/4'], 'Successive resonances are half a wavelength apart, and the end correction cancels.'],
+  ]);
+}
+
+/* ---------- 2.4.5 Young’s double slits ---------- */
+function mountYoung(P, L) {
+  Kit(P, [['Laser (class 2)', true, 'monochromatic, coherent light'], ['Double slit (a = 0.50 mm)', true, 'two coherent sources'], ['White screen', true, 'see the fringes'], ['Metre rule / tape', true, 'measure D (1–3 m)'], ['Mm rule or vernier', true, 'measure across many fringes'], ['Warning sign + no reflective surfaces', true, 'never look along the beam'], ['Filament lamp alone', false, 'not coherent or monochromatic without a single slit and filter'], ['Diffraction grating', false, 'that is the next practical']]);
+  const S = L.stage(P.stageBox, { aspect: 1.75, minH: 300, maxH: 440, mobileAspect: 1.05 });
+  const lam = 633e-9, a = 0.5e-3, sw0 = 0.1e-3;
+  let D = 2.0, nSp = 5, cA = -6.3, cB = 6.3, msg = 'Drag the two markers onto the centres of bright fringes n spacings apart, then record.', minN = 99;
+  const yT = () => lam * D / a * 1000; // mm
+  const R = Results(P, L, {
+    iv: { h: 'D / m', sym: 'D', dp: 2 }, rd: { h: 'y / mm', dp: 2 }, demo: [1.0, 1.5, 2.0, 2.5, 3.0, 3.5], reps: 3, minRows: 5, span: 1.5, spanTxt: '1.5 m', anom: 0.08,
+    cols: [], x: { h: 'D / m', f: x => x }, y: { h: 'y / mm', f: (x, m) => m }, x0: 0, y0: 0,
+    start: 'Measure the fringe spacing at each D.', gunit: 'mm m⁻¹', graphHint: 'y = λD/a: y against D is a straight line through the origin, gradient λ/a.',
+    extraChecks: () => [[minN >= 5 && minN < 99, 'Measured across at least 5 fringe spacings every time']],
+    result: { name: 'λ', accepted: 633, tol: 0.04, from: m => m * 1e-3 * a * 1e9, how: m => `y = (λ/a)D, so λ = gradient × a = ${num(m, 3)} × 10⁻³ × 0.50 × 10⁻³ m`, fmt: x => `${fix(x, 0)} nm` },
+  });
+  function record() {
+    if (R.count(D) >= 3) { msg = `Three readings at D = ${fix(D, 2)} m: change D.`; return; }
+    const w = Math.round(Math.abs(cB - cA) * 2) / 2, y = w / nSp; minN = Math.min(minN, nSp);
+    const k = R.add(D, Math.round(y * 100) / 100); const off = Math.abs(y - yT()) / yT();
+    msg = `${fix(w, 1)} mm across ${nSp} spacings → y = ${fix(y, 2)} mm (${k} of 3).${off > 0.08 ? ' Check: were both markers on bright centres, exactly n spacings apart?' : ''}`;
+  }
+  const geo = () => { const W = S.w, H = S.h, span = 40, px = (W - 40) / span, x0 = W / 2; return { W, H, px, x0, y: H * 0.5 }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(); if (y < g.y - 70 || y > g.y + 80) return null; const dA = Math.abs(x - (g.x0 + cA * g.px)), dB = Math.abs(x - (g.x0 + cB * g.px)); return Math.min(dA, dB) < 24 ? (dA < dB ? 'A' : 'B') : null; }, move: (k, x) => { const g = geo(), v = clamp((x - g.x0) / g.px, -19.5, 19.5); if (k === 'A') cA = v; else cB = v; } });
+  L.loop(() => {
+    const g = geo(), c = S.begin(), C = Theme.c, ys = yT();
+    // schematic
+    rich(c, `laser → double slit (a = 0.50 mm) → screen at D = ${fix(D, 2)} m`, 14, 18, { size: 12, color: C.ink2, w: 600 });
+    // pattern
+    c.fillStyle = '#05070b'; c.fillRect(10, g.y - 50, g.W - 20, 70);
+    for (let X = 10; X < g.W - 10; X++) { const xm = (X - g.x0) / g.px * 1e-3, th = xm / D, beta = Math.PI * sw0 * th / lam, env = beta === 0 ? 1 : (Math.sin(beta) / beta) ** 2, I = Math.cos(Math.PI * a * th / lam) ** 2 * env; c.fillStyle = `rgba(255,40,40,${clamp(I * 1.1, 0, 1)})`; c.fillRect(X, g.y - 48, 1, 66); }
+    // mm scale
+    const sy = g.y + 26; c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(10, sy, g.W - 20, 26);
+    for (let mm = -20; mm <= 20; mm++) { const X = g.x0 + mm * g.px; line(c, [[X, sy], [X, sy + (mm % 10 === 0 ? 14 : mm % 5 === 0 ? 10 : 6)]], { color: C.ink2, width: 1 }); if (mm % 5 === 0) rich(c, String(mm), X, sy + 20, { size: 9, mono: true, color: C.ink2, align: 'center', fit: false }); }
+    rich(c, 'mm', g.W - 24, sy - 8, { size: 9, color: C.muted, fit: false });
+    // markers
+    for (const [k, v] of [['A', cA], ['B', cB]]) { const X = g.x0 + v * g.px; line(c, [[X, g.y - 62], [X, sy + 26]], { color: C.cyan, width: 1.6 }); handle(c, X, g.y - 62, C.cyan, true); rich(c, k, X, g.y - 80, { size: 11, w: 700, color: C.cyan, align: 'center' }); }
+    const w = Math.abs(cB - cA); rich(c, `separation of markers = ${fix(Math.round(w * 2) / 2, 1)} mm (to the nearest 0.5 mm)`, 14, g.H - 34, { size: 11.5, color: C.cyan, w: 700 });
+    rich(c, msg, 14, g.H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Slider(g1, { id: 'yg-d', label: 'Slit–screen distance D', min: 1, max: 3.5, step: 0.5, value: D, fmt: v => fix(v, 2) + ' m', oninput: v => D = v });
+  Slider(g1, { id: 'yg-n', label: 'Fringe spacings between markers', min: 1, max: 10, step: 1, value: nSp, fmt: v => String(v), oninput: v => nSp = v });
+  const b = Btns(g1); Btn(b, 'Record y', record, 'pri');
+  Note(g1, 'Measuring 1 spacing (~2.5 mm) to ±0.5 mm is 20% uncertainty. Measuring across 8 spacings cuts it to about 2.5%.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { minN = Math.min(minN, 8); R.fill(x => Math.round((Math.round(lam * x / a * 1000 * 8 * 2 + gauss()) / 2) / 8 * 100) / 100); }); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method, technique and safety (2.4.5)', list(['Shine the laser through the double slit onto a screen 1–3 m away. Never look into the beam; remove reflective surfaces; use a warning sign.', 'Measure D with a metre rule or tape.', 'Measure across as many fringes as you can (e.g. 10) and divide: y = width ÷ number of spacings.', 'Repeat for several D. Plot y against D: gradient = λ/a.', 'Measure a with a travelling microscope (or use the value given).'], true), 'wide');
+  Evaluate(P, [
+    ['Why measure across many fringes rather than one?', ['The same ±0.5 mm reading error becomes a much smaller % of the measurement', 'The fringes in the middle are brighter', 'It increases D', 'It reduces λ'], 'Spread the absolute uncertainty over many spacings.'],
+    ['Why must the light be coherent?', ['To give a constant phase difference, so the fringes stay still', 'To make it brighter', 'So it diffracts more', 'So the slits don’t heat up'], 'Incoherent sources give a pattern that changes too fast to see.'],
+    ['What happens to y if the slit separation a is halved?', ['y doubles', 'y halves', 'no change', 'the fringes disappear'], 'y = λD/a.'],
+    ['Give one safety precaution with a laser.', ['Never look along the beam; remove shiny surfaces that could reflect it into an eye', 'Wear gloves', 'Use it in a fume cupboard', 'Keep it below 50 °C'], 'Class 2 lasers can damage the retina.'],
+  ]);
+}
+
+/* ---------- 2.4.7 diffraction grating ---------- */
+function mountGrating(P, L) {
+  Kit(P, [['Laser', true, 'a single, known wavelength'], ['Diffraction grating (lines per mm)', true, 'd = 1/N'], ['Screen', true, 'catches the orders'], ['Metre rule / tape', true, 'D and the distance between orders'], ['Double slit', false, 'gives closely spaced fringes, not sharp orders'], ['Converging lens', false, 'not needed: the screen is far enough away'], ['Micrometer', false, 'lengths here are tens of centimetres']]);
+  const S = L.stage(P.stageBox, { aspect: 1.75, minH: 300, maxH: 440, mobileAspect: 1.05 });
+  const lam = 532e-9, D = 1.0;
+  let N = 300, order = 1, cA = -0.15, cB = 0.15, msg = 'Drag the markers onto the two spots of order n (left and right), then record.';
+  const d = () => 1e-3 / N;
+  const xOf = n => { const s = n * lam / d(); return s >= 1 ? null : D * Math.tan(Math.asin(s)); };
+  const R = Results(P, L, {
+    iv: { h: 'n', sym: 'n', dp: 0 }, rd: { h: 'x / m', dp: 3 }, demo: [1, 2, 3, 4], reps: 3, minRows: 3, span: 2, spanTxt: 'orders 1 to 3', anom: 0.05,
+    cols: [{ h: 'θ / °', f: (x, m) => Math.atan(m / D) / DEG, dp: 1 }, { h: 'sin θ', f: (x, m) => Math.sin(Math.atan(m / D)), dp: 4 }],
+    x: { h: 'n', f: x => x }, y: { h: 'sin θ', f: (x, m) => Math.sin(Math.atan(m / D)) }, x0: 0, y0: 0,
+    start: 'x = half the distance between the two spots of order n; tan θ = x/D (D = 1.000 m).', gunit: '', graphHint: 'd sin θ = nλ: sin θ against n is a straight line through the origin, gradient λ/d.',
+    result: { name: 'λ', accepted: 532, tol: 0.02, from: m => m * d() * 1e9, how: m => `gradient = λ/d, d = 1/${N} mm, so λ = ${num(m, 3)} × ${num(d() * 1e6, 4)} × 10⁻⁶ m`, fmt: x => `${fix(x, 0)} nm` },
+  });
+  function record() {
+    if (xOf(order) == null) { msg = `Order ${order} doesn’t exist for this grating (sin θ would be > 1).`; return; }
+    if (R.count(order) >= 3) { msg = `Three readings for n = ${order}: pick another order.`; return; }
+    const w = Math.round(Math.abs(cB - cA) * 1000) / 1000, x = Math.round(w / 2 * 1000) / 1000, k = R.add(order, x);
+    msg = `2x = ${fix(w, 3)} m → x = ${fix(x, 3)} m (${k} of 3).${Math.abs(x - xOf(order)) > 0.006 ? ' Were both markers on the order-' + order + ' spots?' : ''}`;
+  }
+  const geo = () => { const W = S.w, H = S.h, half = 1.1, px = (W - 30) / (2 * half), x0 = W / 2; return { W, H, px, x0, y: H * 0.52 }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(); if (y < g.y - 70 || y > g.y + 70) return null; const dA = Math.abs(x - (g.x0 + cA * g.px)), dB = Math.abs(x - (g.x0 + cB * g.px)); return Math.min(dA, dB) < 24 ? (dA < dB ? 'A' : 'B') : null; }, move: (k, x) => { const g = geo(), v = clamp(Math.round((x - g.x0) / g.px * 1000) / 1000, -1.08, 1.08); if (k === 'A') cA = v; else cB = v; } });
+  L.loop(() => {
+    const g = geo(), c = S.begin(), C = Theme.c;
+    rich(c, `green laser → grating, ${N} lines mm⁻¹ (d = ${num(d() * 1e6, 3)} µm) → screen at D = 1.000 m`, 14, 18, { size: 12, color: C.ink2, w: 600 });
+    c.fillStyle = '#05070b'; c.fillRect(10, g.y - 40, g.W - 20, 50);
+    for (let n = -6; n <= 6; n++) { const xx = xOf(Math.abs(n)); if (xx == null || xx > 1.1) continue; const X = g.x0 + Math.sign(n) * xx * g.px; const rg = c.createRadialGradient(X, g.y - 15, 0, X, g.y - 15, 9); rg.addColorStop(0, 'rgba(160,255,140,1)'); rg.addColorStop(1, 'rgba(40,200,60,0)'); c.fillStyle = rg; c.fillRect(X - 10, g.y - 26, 20, 22); rich(c, String(Math.abs(n)), X, g.y + 2, { size: 9, color: '#9ae6a0', align: 'center', fit: false }); }
+    const sy = g.y + 18; c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(10, sy, g.W - 20, 24);
+    for (let cm = -110; cm <= 110; cm += 2) { const X = g.x0 + cm / 100 * g.px; line(c, [[X, sy], [X, sy + (cm % 10 === 0 ? 12 : 5)]], { color: C.ink2, width: 1 }); if (cm % 20 === 0) rich(c, String(cm), X, sy + 18, { size: 9, mono: true, color: C.ink2, align: 'center', fit: false }); }
+    rich(c, 'cm', g.W - 26, sy + 18, { size: 9, color: C.muted, fit: false });
+    for (const [k, v] of [['A', cA], ['B', cB]]) { const X = g.x0 + v * g.px; line(c, [[X, g.y - 52], [X, sy + 24]], { color: C.orange, width: 1.6 }); handle(c, X, g.y - 52, C.orange, true); rich(c, k, X, g.y - 70, { size: 11, w: 700, color: C.orange, align: 'center' }); }
+    rich(c, `marker separation 2x = ${fix(Math.abs(cB - cA), 3)} m`, 14, g.H - 34, { size: 11.5, color: C.orange, w: 700 });
+    rich(c, msg, 14, g.H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Seg(g1, { label: 'Grating', options: [[100, '100 mm⁻¹'], [300, '300 mm⁻¹'], [600, '600 mm⁻¹']], value: N, onchange: v => { N = +v; R.clear(); msg = 'New grating: table cleared.'; } });
+  Seg(g1, { label: 'Order you are measuring', options: [[1, 'n = 1'], [2, 'n = 2'], [3, 'n = 3'], [4, 'n = 4']], value: order, onchange: v => order = +v });
+  const b = Btns(g1); Btn(b, 'Record x', record, 'pri');
+  Note(g1, 'Measure between the <b>left and right</b> spots of the same order and halve it: it doubles the length measured and cancels any off-centre error.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round(((xOf(x) || 0) + gauss() * 0.0015) * 1000) / 1000, [1, 2, 3].filter(n => xOf(n) && xOf(n) < 1.08))); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (2.4.7)', list(['Shine the laser normally through the grating onto a screen ~1 m away; measure D.', 'For each order n, measure the distance between the left and right spots and halve it to get x.', 'tan θ = x/D. Repeat each measurement.', 'd = 1/N (e.g. 300 lines mm⁻¹ → d = 3.33 µm).', 'Plot sin θ against n: gradient = λ/d, or use d sin θ = nλ for each order.'], true), 'wide');
+  Evaluate(P, [
+    ['Why measure between the left and right spots of the same order?', ['It doubles the length measured (smaller %) and removes error if the central spot is misjudged', 'The left spot is dimmer', 'To check λ', 'Only the left one is real'], 'Symmetric measurement cancels a zero offset.'],
+    ['Why does a 600 lines mm⁻¹ grating show fewer orders?', ['d is smaller, so sin θ = nλ/d reaches 1 at a lower n', 'It absorbs more light', 'The laser is weaker', 'It diffracts less'], 'Max n is the largest whole number below d/λ.'],
+    ['Why is a grating better than a double slit for measuring λ?', ['The maxima are much sharper and brighter, and further apart', 'It uses less light', 'It doesn’t need a laser', 'It gives a bigger D'], 'Many slits → sharp, bright, widely spaced orders.'],
+    ['The grating isn’t quite perpendicular to the beam. Effect?', ['Left and right angles differ; averaging them reduces the error', 'λ doubles', 'No orders appear', 'Only odd orders appear'], 'Another reason to measure both sides.'],
+  ]);
+}
+
+/* ---------- 2.5.3 Planck constant from LEDs ---------- */
+function mountPlanck(P, L) {
+  Kit(P, [['LEDs of known wavelength', true, 'each gives one point on the graph'], ['Potentiometer (variable supply)', true, 'raise the pd slowly from zero'], ['Voltmeter across the LED', true, 'read V when it just lights'], ['Protective resistor (330 Ω)', true, 'limits the LED current'], ['Black tube / darkened room', true, 'so you can see the very first glow'], ['Ammeter (mA)', false, 'optional: the method uses the switch-on pd, not the current'], ['Light meter on the bench lamp', false, 'the bench lamp should be off'], ['Diffraction grating', false, 'λ is given for each LED']]);
+  const S = L.stage(P.stageBox, { aspect: 1.7, minH: 300, maxH: 440, mobileAspect: 1.0 });
+  const h = 6.63e-34, cL = 3e8, qe = 1.6e-19;
+  const LEDS = [[470, '#3b82f6', 'blue'], [525, '#22c55e', 'green'], [590, '#f59e0b', 'amber'], [625, '#ef4444', 'red'], [660, '#b91c1c', 'deep red']];
+  let led = LEDS[3], V = 0, tube = true, msg = 'Turn the potentiometer up slowly until the LED only just glows, then record.';
+  const Va = lnm => h * cL / (qe * lnm * 1e-9);
+  const R = Results(P, L, {
+    iv: { h: 'λ / nm', sym: 'λ', dp: 0 }, rd: { h: 'V_a / V', dp: 2 }, demo: LEDS.map(x => x[0]), reps: 3, minRows: 5, span: 150, spanTxt: '150 nm', anom: 0.05,
+    cols: [{ h: '1/λ / 10⁶ m⁻¹', f: x => 1000 / x, dp: 3 }], x: { h: '1/λ / 10⁶ m⁻¹', f: x => 1000 / x }, y: { h: 'V_a / V', f: (x, m) => m }, x0: 0, y0: 0,
+    start: 'Pick an LED, raise the pd until it just lights, press <b>It just lit</b>.', gunit: 'V µm', graphHint: 'eV_a = hc/λ: V_a against 1/λ is a straight line, gradient hc/e.',
+    extraChecks: () => [[tube, 'LED viewed through a black tube (or room dark)']],
+    result: { name: 'h', accepted: 6.63, tol: 0.05, from: m => m * 1e-6 * qe / cL * 1e34, how: m => `gradient = hc/e → h = ${num(m, 3)} × 10⁻⁶ × 1.60 × 10⁻¹⁹ ÷ 3.00 × 10⁸`, fmt: x => `${fix(x, 2)} × 10⁻³⁴ J s` },
+  });
+  const bright = () => clamp((V - Va(led[0])) / 0.12, 0, 1);
+  function rec() {
+    if (R.count(led[0]) >= 3) { msg = `Three readings for the ${led[2]} LED: pick another.`; return; }
+    const vis = tube ? 0.04 : 0.3;
+    if (bright() < vis) { msg = 'You can’t see any glow yet. Keep turning it up.'; return; }
+    const v = Math.round((V + gauss() * 0.004) * 100) / 100, k = R.add(led[0], v);
+    msg = `${led[2]} LED: V_a = ${fix(v, 2)} V (${k} of 3).${bright() > 0.5 ? ' That’s well past “just lit”: turn down and approach slowly.' : ''} Turned back to 0 for the repeat.`; V = 0; pot.set(0);
+  }
+  L.loop(() => {
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cx = W * 0.32, cy = H * 0.45, bvis = bright(), vis = tube ? 0.04 : 0.3;
+    // ambient light without tube washes out faint glow
+    if (!tube) { c.fillStyle = alpha('#fff7d6', Theme.isDark() ? 0.08 : 0.5); c.fillRect(0, 0, W, H); rich(c, 'room lights on: faint glow invisible', 14, 18, { size: 11.5, color: C.red }); }
+    const seen = bvis >= vis ? bvis : 0;
+    if (seen > 0) { const rg = c.createRadialGradient(cx, cy, 0, cx, cy, 30 + 60 * seen); rg.addColorStop(0, alpha(led[1], 0.9 * seen + 0.1)); rg.addColorStop(1, alpha(led[1], 0)); c.fillStyle = rg; c.beginPath(); c.arc(cx, cy, 30 + 60 * seen, 0, TAU); c.fill(); }
+    c.beginPath(); c.arc(cx, cy - 6, 16, Math.PI, 0); c.lineTo(cx + 16, cy + 18); c.lineTo(cx - 16, cy + 18); c.closePath(); c.fillStyle = alpha(led[1], 0.35 + 0.65 * seen); c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 1.5; c.stroke();
+    line(c, [[cx - 7, cy + 18], [cx - 7, cy + 60]], { color: '#9aa3ad', width: 2 }); line(c, [[cx + 7, cy + 18], [cx + 7, cy + 52]], { color: '#9aa3ad', width: 2 });
+    if (tube) { c.strokeStyle = alpha(C.ink, 0.7); c.lineWidth = 8; c.beginPath(); c.moveTo(cx - 34, cy - 40); c.lineTo(cx - 120, cy - 110); c.stroke(); rich(c, 'black viewing tube', cx - 120, cy - 124, { size: 10, color: C.muted, align: 'center' }); }
+    rich(c, `${led[2]} LED, λ = ${led[0]} nm`, cx, cy + 78, { size: 12, color: C.ink2, align: 'center', w: 700 });
+    meterBox(c, W - 140, 20, 124, `${fix(V, 2)} V`, 'voltmeter across LED', '#7CFC9A');
+    meterBox(c, W - 140, 86, 124, `${fix(Math.max(0, (V - Va(led[0]) + 0.05)) * 3, 2)} mA`, 'current (optional)', '#ffd479');
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Seg(g1, { label: 'LED', options: LEDS.map(x => [x[0], x[2]]), value: led[0], onchange: v => { led = LEDS.find(x => x[0] === +v); V = 0; pot.set(0); }, wrap: true });
+  const pot = Slider(g1, { id: 'pl-v', label: 'Potentiometer', min: 0, max: 3.2, step: 0.01, value: 0, fmt: v => fix(v, 2) + ' V', oninput: v => V = v });
+  const b = Btns(g1); Btn(b, 'It just lit: record', rec, 'pri');
+  Switch(g1, { label: 'Look through a black tube (room dark)', value: tube, onchange: v => tube = v });
+  Note(g1, 'Approach slowly from below. The first visible glow is the activation pd V_a, where eV_a ≈ photon energy hc/λ.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((Va(x) + 0.005 + Math.abs(gauss()) * 0.008) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (2.5.3)', list(['Connect each LED (with a protective resistor) to a potentiometer; voltmeter across the LED.', 'In a dark room, or looking through a black tube, slowly increase the pd until the LED just starts to glow; record V_a.', 'Repeat 3 times for each LED, approaching from zero each time.', 'Energy conservation: eV_a = hc/λ.', 'Plot V_a against 1/λ: gradient = hc/e, so h = gradient × e ÷ c.'], true), 'wide');
+  Evaluate(P, [
+    ['Why look through a black tube or darken the room?', ['The first faint glow is hard to see against background light, so V_a would be over-read', 'To protect your eyes', 'To stop the LED overheating', 'It lowers V_a'], 'You must judge the exact moment it lights.'],
+    ['The main source of uncertainty in this experiment is…', ['judging when the LED first lights', 'the voltmeter resolution', 'the speed of light', 'the LED wavelength being exact'], 'Human judgement; repeat and average, approach slowly.'],
+    ['Why include a protective resistor?', ['Above V_a the current rises steeply and could destroy the LED', 'To make V_a larger', 'To measure the current', 'To reverse-bias it'], 'LEDs are diodes.'],
+    ['Why is a graph better than calculating h from each LED?', ['It averages over all LEDs and any constant offset in V_a only shifts the intercept', 'It is faster', 'It makes h bigger', 'Because c is unknown'], 'Systematic offsets don’t change the gradient.'],
+  ]);
+}
+
+/* =================== A2 1 practicals =================== */
+/* ---------- 4.1.5 Young modulus of a wire ---------- */
+function mountYoungMod(P, L) {
+  Kit(P, [['Two identical long wires from a rigid beam', true, 'reference wire cancels sag and temperature changes'], ['Main scale + vernier (0.1 mm)', true, 'extensions are only a few mm'], ['Micrometer', true, 'diameter ≈ 0.4 mm'], ['Metre rule / tape (2 m)', true, 'original length L'], ['Slotted masses + hanger', true, 'the load'], ['Safety goggles', true, 'a snapping wire whips back'], ['Box of sand / soft landing', true, 'catches the masses if the wire breaks'], ['Short wire (20 cm)', false, 'extension would be far too small to measure'], ['30 cm ruler for extension', false, '1 mm resolution on a 5 mm extension is useless']]);
+  const S = L.stage(P.stageBox, { aspect: 1.35, minH: 380, maxH: 560, mobileAspect: 0.7 });
+  const E = 2.0e11, Lw = 2.000, dTrue = 0.38e-3, A0 = Math.PI * dTrue * dTrue / 4;
+  const M = Micrometer(P, L, { d: 0.38, zero: -0.01 });
+  let load = 0, straight = false, zeroRead = null, perm = 0, maxLoad = 0, msg = 'Hang the 1 kg straightening load, take the zero reading, then add masses.', kinks = 0.35;
+  const ext = m => (m * G * Lw / (A0 * E)) * 1000; // mm
+  const scaleReading = () => 12.0 + ext(load + (straight ? 1 : 0)) + kinks * (1 - Math.exp(-(load + (straight ? 1 : 0)) / 1.2)) + perm;
+  const R = Results(P, L, {
+    iv: { h: 'm / kg', sym: 'm', dp: 1 }, rd: { h: 'e / mm', dp: 1 }, demo: [1, 2, 3, 4, 5, 6, 7, 8], reps: 2, minRows: 6, span: 5, spanTxt: '5 kg', anom: 0.15,
+    cols: [{ h: 'F / N', f: x => x * G, dp: 1 }], x: { h: 'F / N', f: x => x * G }, y: { h: 'e / mm', f: (x, m) => m }, x0: 0, y0: 0,
+    start: 'Two readings per load: one loading, one unloading.', gunit: 'mm N⁻¹', graphHint: 'E = FL/(Ae), so e = (L/AE)F: e against F is a straight line, gradient L/(AE).',
+    extraChecks: () => [[straight, 'Straightening load used before the zero reading'], [M.ok(), 'Diameter: ≥ 5 readings, zero error removed'], [maxLoad <= 10, 'Stayed below the elastic limit']],
+    result: { name: 'E', accepted: 2.0, tol: 0.05, from: m => { const d = M.d(); return d ? Lw / (Math.PI * d * d / 4 * m * 1e-3) / 1e11 : NaN; }, how: m => { const d = M.d(); return d ? `E = L ÷ (A × gradient) = 2.000 ÷ (π(${fix(d * 1000, 3)} × 10⁻³)²/4 × ${num(m, 3)} × 10⁻³)` : 'Measure the diameter to get A.'; }, fmt: v => `${fix(v, 2)} × 10¹¹ Pa` },
+  });
+  function readV() {
+    const r = Math.round((scaleReading() + gauss() * 0.03) * 10) / 10;
+    if (zeroRead == null) { if (load !== 0) { msg = 'Take the zero reading with no extra load.'; return; } zeroRead = r; msg = `Zero reading = ${fix(r, 1)} mm${straight ? ' (with the straightening load on)' : ' — no straightening load: kinks will add fake extension!'}. Now add masses.`; return; }
+    if (load === 0) { msg = 'Add a load first.'; return; }
+    if (R.count(load) >= 2) { msg = `Two readings at ${fix(load, 1)} kg already.`; return; }
+    const e = Math.round((r - zeroRead) * 10) / 10, k = R.add(load, e); msg = `Vernier ${fix(r, 1)} mm → e = ${fix(e, 1)} mm (${k === 1 ? 'loading' : 'unloading'} reading at ${fix(load, 1)} kg).`;
+  }
+  function addM(dm) { load = clamp(Math.round((load + dm) * 2) / 2, 0, 14); maxLoad = Math.max(maxLoad, load); if (load > 11) { perm += 0.15; msg = 'Past the elastic limit: the wire is now permanently stretched. Unloading readings won’t match.'; } else msg = `Load = ${fix(load, 1)} kg. Wait a few seconds, then read the vernier.`; }
+  L.loop(() => {
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, nar = W < 560, xr = W * (nar ? 0.3 : 0.22), xt = W * (nar ? 0.5 : 0.34), top = 26, bot = H * (nar ? 0.36 : 0.66);
+    c.fillStyle = C.ink2; c.fillRect(W * 0.12, top - 12, W * 0.32, 12); rich(c, 'rigid beam', W * 0.28, top - 18, { size: 10, color: C.muted, align: 'center' });
+    line(c, [[xr, top], [xr, bot + 40]], { color: '#9aa3ad', width: 2 }); line(c, [[xt, top], [xt, bot + 10 + ext(load) * 2]], { color: '#c98b3a', width: 2 });
+    rich(c, 'reference', xr - 6, top + 30, { size: 10, color: C.muted, align: 'right' }); rich(c, 'test wire', xt + 6, top + 30, { size: 10, color: C.muted });
+    // scale block
+    c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(xr - 6, bot - 30, 26, 60); c.fillStyle = '#d0d5dc'; c.fillRect(xt - 20, bot - 10 + ext(load) * 2, 26, 30);
+    // hanger + masses
+    const hy = bot + 40 + ext(load) * 2; line(c, [[xt, bot + 20 + ext(load) * 2], [xt, hy]], { color: C.ink2, width: 1.5 });
+    const nm = Math.round((load + (straight ? 1 : 0)) * 2); for (let k = 0; k < Math.min(nm, nar ? 16 : 28); k++) { c.fillStyle = k < (straight ? 2 : 0) ? '#6b7280' : '#8b95a1'; c.fillRect(xt - 18, hy + k * 5, 36, 4); }
+    rich(c, `${fix(load, 1)} kg${straight ? ' (+1 kg straightening)' : ''}`, xt + 26, hy + 8, { size: 11, color: C.ink2, w: 700 });
+    if (!nar) { c.fillStyle = alpha('#d6a35c', 0.6); c.fillRect(xt - 40, H - 40, 80, 24); rich(c, 'sand tray', xt, H - 28, { size: 9.5, color: C.ink2, align: 'center' }); }
+    // magnified vernier
+    const vx = nar ? 10 : W * 0.56, vw = nar ? W - 20 : W - vx - 14, vy = nar ? H * 0.62 : H * 0.2, mmPx = Math.min(26, vw / 14), r = scaleReading();
+    rrect(c, vx, vy - 20, vw, 140, 8); c.fillStyle = alpha(C.paper2 || '#f4f6f8', 1); c.fill(); c.strokeStyle = C.ink2; c.stroke();
+    rich(c, 'magnified: main scale (mm) and vernier', vx + 8, vy - 8, { size: 10.5, color: C.muted });
+    const base = Math.floor(r) - 3, mx = vx + 20;
+    for (let k = 0; k <= 12; k++) { const X = mx + k * mmPx; line(c, [[X, vy + 40], [X, vy + 40 - ((base + k) % 5 === 0 ? 18 : 10)]], { color: C.ink, width: 1 }); if ((base + k) % 5 === 0) rich(c, String(base + k), X, vy + 12, { size: 9.5, mono: true, color: C.ink, align: 'center', fit: false }); }
+    line(c, [[mx - 4, vy + 40], [mx + 12 * mmPx, vy + 40]], { color: C.ink, width: 1 });
+    const v0 = mx + (r - base) * mmPx; for (let k = 0; k <= 10; k++) { const X = v0 + k * 0.9 * mmPx; const hit = Math.abs(((r * 10 + k * 9) % 10)) < 0.5 || Math.abs(((r * 10 + k * 9) % 10) - 10) < 0.5; line(c, [[X, vy + 40], [X, vy + 40 + (k % 5 === 0 ? 18 : 11)]], { color: hit ? C.red : C.blue, width: hit ? 2 : 1 }); if (k % 5 === 0) rich(c, String(k), X, vy + 68, { size: 9, mono: true, color: C.blue, align: 'center', fit: false }); }
+    rich(c, `reading = ${fix(Math.round(r * 10) / 10, 1)} mm (red line = coinciding mark)`, vx + 8, vy + 96, { size: 11, color: C.ink, w: 700 });
+    rich(c, zeroRead != null ? `zero reading ${fix(zeroRead, 1)} mm` : 'zero reading not taken', vx + 8, vy + 112, { size: 10.5, color: C.muted });
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2b · Load the wire');
+  const b0 = Btns(g1); Btn(b0, straight ? 'Straightening load on' : 'Hang 1 kg straightening load', () => { if (zeroRead != null) { msg = 'Too late: the zero reading is already taken. Clear and restart.'; return; } straight = true; msg = 'Straightening load on: the kinks are pulled out. Now take the zero reading.'; });
+  const b = Btns(g1); Btn(b, '+ 0.5 kg', () => addM(0.5)); Btn(b, '− 0.5 kg', () => addM(-0.5)); Btn(b, 'Read vernier', readV, 'pri');
+  Note(g1, 'Load up in 0.5–1 kg steps, then unload taking a second reading at each load. If loading and unloading readings agree, you stayed below the elastic limit.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { if (!straight) straight = true; if (zeroRead == null) zeroRead = 12.0 + ext(1) + kinks * (1 - Math.exp(-1 / 1.2)); R.fill(x => Math.round((ext(x + 1) - ext(1) + kinks * (Math.exp(-1 / 1.2) - Math.exp(-(x + 1) / 1.2)) + gauss() * 0.03) * 10) / 10); }); Btn(b2, 'Restart', () => { R.clear(); zeroRead = null; straight = false; load = 0; perm = 0; maxLoad = 0; msg = 'Restarted.'; });
+  Card(P.below, 'Method and safety (4.1.5)', list(['Hang two identical wires from a rigid support: the reference wire carries the main scale, the test wire the vernier. This cancels sag of the support and thermal expansion.', 'Hang a small load to remove kinks, then take the zero reading.', 'Measure L (≈ 2 m) with a tape; measure d at several points with a micrometer (check the zero error).', 'Add equal loads, reading the vernier each time; then unload and read again. Matching readings show you stayed elastic.', 'Plot e against F: gradient = L/(AE), so E = L ÷ (A × gradient). Wear goggles; a box of sand catches falling masses.'], true), 'wide');
+  Evaluate(P, [
+    ['Why use a long wire (~2 m)?', ['A longer wire gives a bigger extension for the same load, so a smaller % uncertainty', 'It is stronger', 'It is cheaper', 'It reduces the diameter'], 'e ∝ L.'],
+    ['Why use a reference (comparison) wire?', ['It cancels sagging of the support and expansion from temperature changes', 'To double the load', 'To measure the diameter', 'For safety only'], 'Both wires move together for those effects; only the load-induced extension shows.'],
+    ['Loading and unloading readings don’t agree at high loads. Why?', ['The wire was taken past its elastic limit and is permanently stretched', 'The vernier slipped', 'Random error', 'The masses are wrong'], 'Stay in the linear (Hooke’s law) region.'],
+    ['What is the largest source of % uncertainty?', ['The diameter (squared in A) and the small extensions', 'The length L', 'g', 'The masses'], 'Small quantities measured near the instrument resolution dominate.'],
+    ['Why use a straightening load before the zero reading?', ['To pull out kinks so early extensions aren’t too large', 'To reach the elastic limit', 'To heat the wire', 'To test the vernier'], 'Otherwise the first points lie off the line.'],
+  ]);
+}
+
+/* ---------- 4.2.1 Boyle’s law ---------- */
+function mountBoyle(P, L) {
+  Kit(P, [['Boyle’s law apparatus (oil column)', true, 'a fixed mass of trapped air'], ['Bourdon pressure gauge', true, 'reads the pressure'], ['Foot pump', true, 'raises the pressure on the oil'], ['Safety screen', true, 'glass under pressure'], ['Thermometer (check room T)', true, 'temperature must stay constant'], ['Bunsen burner', false, 'temperature must be constant for Boyle’s law'], ['Stopwatch', false, 'just wait for the reading to settle'], ['Newtonmeter', false, 'the gauge measures pressure directly']]);
+  const S = L.stage(P.stageBox, { aspect: 1.35, minH: 380, maxH: 560, mobileAspect: 0.9 });
+  const n = 1.232e-3, T0 = 293, Rg = 8.31;
+  let p = 100, dT = 0, wait = 0, fast = false, msg = 'Pump to a pressure, wait for it to settle, then read the volume.';
+  const Vof = () => n * Rg * (T0 + dT) / (p * 1e3) * 1e6; // cm³
+  const R = Results(P, L, {
+    iv: { h: 'p / kPa', sym: 'p', dp: 0 }, rd: { h: 'V / cm³', dp: 1 }, demo: [100, 125, 150, 175, 200, 250, 300], reps: 3, minRows: 6, span: 120, spanTxt: '120 kPa', anom: 0.04,
+    cols: [{ h: '1/V / cm⁻³', f: (x, m) => 1 / m, dp: 4 }, { h: 'pV / kPa cm³', f: (x, m) => x * m, dp: 0 }],
+    x: { h: '1/V / cm⁻³', f: (x, m) => 1 / m }, y: { h: 'p / kPa', f: x => x }, x0: 0, y0: 0,
+    start: 'Read V at each pressure after it settles.', gunit: 'kPa cm³', graphHint: 'pV = constant (= nRT): p against 1/V is a straight line through the origin.',
+    result: { name: 'n', accepted: n * 1000, tol: 0.04, from: m => m * 1e-3 / (Rg * T0) * 1000, how: m => `gradient = pV = nRT = ${num(m, 4)} kPa cm³ = ${num(m * 1e-3, 3)} J, so n = ${num(m * 1e-3, 3)} ÷ (8.31 × 293)`, fmt: v => `${fix(v, 3)} × 10⁻³ mol` },
+  });
+  function setP(v) { const dp = v - p; if (dp > 0) dT += 9 * dp / v; else dT += 9 * dp / v; p = v; wait = 0; msg = dp > 0 ? 'Compressed: the air has warmed up. Wait for it to cool back to room temperature.' : 'Released: the air has cooled. Wait for it to settle.'; }
+  function read() {
+    if (R.count(p) >= 3) { msg = `Three readings at ${p} kPa: change the pressure.`; return; }
+    const V = Math.round((Vof() + gauss() * 0.12) * 2) / 2, k = R.add(p, V);
+    msg = `V = ${fix(V, 1)} cm³ (${k} of 3).${Math.abs(dT) > 0.6 ? ' Read too soon: the gas wasn’t at room temperature yet.' : ''}`;
+  }
+  L.loop(dt => {
+    const sp = fast ? 6 : 1; dT *= Math.exp(-dt * sp / 6); wait += dt * sp;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, tx = W * 0.3, top = 40, h = H - 120, Vmax = 40, V = Vof();
+    // glass tube with scale
+    c.strokeStyle = C.ink; c.lineWidth = 2; c.strokeRect(tx - 14, top, 28, h);
+    const yOil = top + h * V / Vmax; c.fillStyle = alpha('#f59e0b', 0.55); c.fillRect(tx - 12, yOil, 24, top + h - yOil); c.fillStyle = alpha('#bde0fe', 0.35 + Math.max(0, dT) * 0.05); c.fillRect(tx - 12, top + 2, 24, yOil - top - 2);
+    for (let k = 0; k <= Vmax; k++) { const y = top + h * k / Vmax; line(c, [[tx + 14, y], [tx + 14 + (k % 5 ? 5 : 10), y]], { color: C.ink2, width: 1 }); if (k % 5 === 0) rich(c, String(k), tx + 28, y, { size: 9.5, mono: true, color: C.ink2, fit: false }); }
+    rich(c, 'V / cm³', tx + 22, top - 14, { size: 10, color: C.muted }); rich(c, 'trapped air', tx - 20, top + (yOil - top) / 2, { size: 10.5, color: C.ink2, align: 'right' }); rich(c, 'oil', tx - 20, yOil + 20, { size: 10.5, color: '#b45309', align: 'right' });
+    line(c, [[tx - 30, yOil], [tx + 50, yOil]], { color: C.blue, width: 1, dash: [3, 3] });
+    // gauge
+    const gx = W * 0.66, gy = H * 0.34, gr = Math.min(80, W * 0.16); c.beginPath(); c.arc(gx, gy, gr, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke();
+    for (let k = 0; k <= 40; k++) { const a = Math.PI * 0.75 + k / 40 * Math.PI * 1.5; line(c, [[gx + Math.cos(a) * gr * 0.86, gy + Math.sin(a) * gr * 0.86], [gx + Math.cos(a) * gr * (k % 5 ? 0.8 : 0.74), gy + Math.sin(a) * gr * (k % 5 ? 0.8 : 0.74)]], { color: C.ink, width: 1 }); if (k % 10 === 0) rich(c, String(k * 10), gx + Math.cos(a) * gr * 0.58, gy + Math.sin(a) * gr * 0.58, { size: 9, color: C.ink, align: 'center', fit: false }); }
+    const an = Math.PI * 0.75 + p / 400 * Math.PI * 1.5; arrow(c, gx, gy, gx + Math.cos(an) * gr * 0.78, gy + Math.sin(an) * gr * 0.78, { color: C.red, width: 2.4, head: 7 }); rich(c, 'kPa', gx, gy + gr * 0.4, { size: 10, color: C.muted, align: 'center' });
+    line(c, [[tx, top + h], [tx, top + h + 30], [gx, top + h + 30], [gx, gy + gr]], { color: C.ink2, width: 3 });
+    rich(c, `p = ${p} kPa`, gx, gy + gr + 20, { size: 13, w: 700, color: C.blue, align: 'center', mono: true });
+    const settled = Math.abs(dT) < 0.3; rich(c, settled ? 'temperature settled ✓' : `gas ${dT > 0 ? '+' : ''}${fix(dT, 1)} K from room T: wait…`, gx, gy + gr + 42, { size: 11, color: settled ? C.green : C.orange, align: 'center', w: 700 });
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const ps = Slider(g1, { id: 'by-p', label: 'Pump to pressure', min: 100, max: 300, step: 25, value: p, fmt: v => v + ' kPa', oninput: v => setP(v) });
+  const b = Btns(g1); Btn(b, 'Read volume', read, 'pri');
+  Switch(g1, { label: 'Fast settling', value: fast, onchange: v => fast = v });
+  Note(g1, 'Compressing a gas quickly warms it. Wait ~30 s after each change so the temperature (a control variable) is back to room temperature. Read the bottom of the oil meniscus at eye level.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((n * Rg * T0 / (x * 1e3) * 1e6 + gauss() * 0.12) * 2) / 2)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (4.2.1)', list(['Trap a fixed mass of air above oil in a sealed glass tube; a Bourdon gauge reads its pressure.', 'Pump to increase the pressure; wait for the temperature to return to room temperature; read V at eye level.', 'Take readings over the full range, then release the pressure in steps and read again.', 'Plot p against 1/V: a straight line through the origin shows pV = constant.', 'Safety: work behind a screen, don’t exceed the rated pressure.'], true), 'wide');
+  Evaluate(P, [
+    ['Why wait after changing the pressure before reading V?', ['Compression warms the gas; Boyle’s law needs constant temperature', 'The oil needs to boil', 'The gauge is slow', 'To let air leak out'], 'Temperature is a control variable.'],
+    ['What are the control variables?', ['Mass (amount) of gas and temperature', 'Pressure and volume', 'Volume only', 'The oil level'], 'pV = nRT: hold n and T constant.'],
+    ['Why plot p against 1/V rather than p against V?', ['p ∝ 1/V gives a straight line through the origin, which is easy to test', 'It looks nicer', 'V can’t be plotted', 'It removes the oil'], 'Linearise to test a proportionality.'],
+    ['The line misses the origin slightly. Possible cause?', ['Volume of air in the tubing/gauge not included in the scale reading (systematic)', 'Random error in p', 'Temperature too low', 'Too many readings'], 'A constant extra volume is a systematic error.'],
+  ]);
+}
+
+/* ---------- 4.2.1 pressure law → absolute zero ---------- */
+function mountPressureLaw(P, L) {
+  Kit(P, [['Round-bottomed flask of dry air', true, 'fixed mass and volume of gas'], ['Bourdon gauge, short tubing', true, 'short tubing keeps most of the air in the bath'], ['Large beaker of water + heater', true, 'water bath heats the air evenly'], ['Stirrer', true, 'keeps the water at one temperature'], ['Thermometer (0–100 °C)', true, 'reads the bath temperature'], ['Ice', true, 'gets the lowest temperatures'], ['Long rubber tubing', false, 'air in long tubing stays at room temperature: a systematic error'], ['Syringe', false, 'volume must stay constant']]);
+  const S = L.stage(P.stageBox, { aspect: 1.45, minH: 360, maxH: 520, mobileAspect: 0.95 });
+  const p0 = 101.0, T0 = 273.15 + 20;
+  let target = 20, water = 20, gas = 20, stir = true, fast = false, msg = 'Set the bath temperature, stir, wait for the gauge to steady, then read.';
+  const pOf = () => p0 * (gas + 273.15) / T0;
+  const R = Results(P, L, {
+    iv: { h: 'θ / °C', sym: 'θ', dp: 0 }, rd: { h: 'p / kPa', dp: 1 }, demo: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90], reps: 2, minRows: 6, span: 60, spanTxt: '60 °C', anom: 0.02,
+    cols: [], x: { h: 'θ / °C', f: x => x }, y: { h: 'p / kPa', f: (x, m) => m }, x0: -300, y0: 0,
+    start: 'Read p at each bath temperature (two readings each).', gunit: 'kPa °C⁻¹', graphHint: 'p ∝ T (kelvin). Extrapolate p back to zero: the θ-intercept is absolute zero.',
+    extraChecks: () => [[stir, 'Water stirred before every reading']],
+    result: { name: 'absolute zero', accepted: -273, tol: 0.03, from: (m, c) => -c / m, how: (m, c) => `p = 0 when θ = −intercept ÷ gradient = −${num(c, 4)} ÷ ${num(m, 3)}`, fmt: v => `${fix(v, 0)} °C` },
+  });
+  function read() {
+    if (Math.abs(water - target) > 0.6) { msg = `The bath is still at ${fix(water, 1)} °C: wait for ${target} °C.`; return; }
+    if (R.count(target) >= 2) { msg = `Two readings at ${target} °C: change the temperature.`; return; }
+    const pr = Math.round((pOf() + gauss() * 0.15) * 10) / 10, k = R.add(target, pr);
+    msg = `p = ${fix(pr, 1)} kPa at ${target} °C (${k} of 2).${Math.abs(gas - water) > 1 ? ' The air hadn’t caught up with the water: wait longer next time.' : ''}`;
+  }
+  L.loop(dt => {
+    const sp = fast ? 8 : 1.5; water += clamp(target - water, -dt * sp * 1.2, dt * sp * 1.2); gas += (water - gas) * Math.min(1, dt * sp / 12);
+    const shownT = stir ? water : water + (target > 20 ? 2.5 : -1.5);
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, bx = W * 0.1, bw = W * 0.42, by = H * 0.3, bh = H * 0.55;
+    c.fillStyle = alpha(water > 50 ? '#fb923c' : water < 8 ? '#93c5fd' : '#7fd1e8', 0.35); c.fillRect(bx, by + 20, bw, bh - 20); c.strokeStyle = C.ink2; c.lineWidth = 2; c.strokeRect(bx, by, bw, bh);
+    if (target < 10) for (let k = 0; k < 6; k++) { c.fillStyle = '#e0f2fe'; c.fillRect(bx + 10 + k * bw / 7, by + 26 + (k % 2) * 10, 16, 12); }
+    c.beginPath(); c.arc(bx + bw * 0.5, by + bh * 0.6, Math.min(bw, bh) * 0.26, 0, TAU); c.fillStyle = alpha('#fde68a', 0.25 + clamp((gas - 20) / 140, 0, 0.4)); c.fill(); c.strokeStyle = C.ink; c.stroke(); rich(c, 'air', bx + bw * 0.5, by + bh * 0.6, { size: 11, color: C.ink2, align: 'center' });
+    line(c, [[bx + bw * 0.5, by + bh * 0.34], [bx + bw * 0.5, by - 30], [W * 0.72, by - 30], [W * 0.72, by - 10]], { color: C.ink2, width: 3 });
+    // thermometer
+    const tx = bx + bw * 0.85; c.fillStyle = C.paper; c.fillRect(tx - 4, by - 40, 8, bh); c.strokeStyle = C.ink2; c.lineWidth = 1; c.strokeRect(tx - 4, by - 40, 8, bh); c.fillStyle = '#ef4444'; c.fillRect(tx - 2, by - 40 + bh * (1 - clamp(shownT, 0, 100) / 110) , 4, bh * clamp(shownT, 0, 100) / 110);
+    rich(c, `${fix(shownT, 1)} °C`, tx + 10, by - 34, { size: 12, color: C.red, w: 700, mono: true });
+    if (stir) { const a = performance.now() / 200; line(c, [[bx + 20, by - 30], [bx + 20 + 8 * Math.sin(a), by + bh - 20]], { color: C.ink2, width: 3 }); rich(c, 'stirring', bx + 26, by - 34, { size: 10, color: C.muted }); }
+    c.fillStyle = target > water + 0.5 ? '#ef4444' : C.ink2; c.fillRect(bx, by + bh + 4, bw, 10); rich(c, target > water + 0.5 ? 'heater on' : 'heater', bx + bw / 2, by + bh + 26, { size: 10, color: C.muted, align: 'center' });
+    // gauge
+    const gx = W * 0.72, gy = by + 50, gr = Math.min(64, W * 0.13); c.beginPath(); c.arc(gx, gy, gr, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke();
+    for (let k = 0; k <= 30; k++) { const a = Math.PI * 0.75 + k / 30 * Math.PI * 1.5; line(c, [[gx + Math.cos(a) * gr * 0.86, gy + Math.sin(a) * gr * 0.86], [gx + Math.cos(a) * gr * (k % 5 ? 0.8 : 0.72), gy + Math.sin(a) * gr * (k % 5 ? 0.8 : 0.72)]], { color: C.ink, width: 1 }); if (k % 10 === 0) rich(c, String(90 + k), gx + Math.cos(a) * gr * 0.55, gy + Math.sin(a) * gr * 0.55, { size: 9, color: C.ink, align: 'center', fit: false }); }
+    const an = Math.PI * 0.75 + (pOf() - 90) / 30 * Math.PI * 1.5; arrow(c, gx, gy, gx + Math.cos(an) * gr * 0.78, gy + Math.sin(an) * gr * 0.78, { color: C.red, width: 2.4, head: 7 });
+    meterBox(c, gx - 60, gy + gr + 10, 120, `${fix(pOf(), 1)} kPa`, 'gauge', Math.abs(gas - water) < 0.5 ? '#7CFC9A' : '#ffd479');
+    rich(c, Math.abs(gas - water) < 0.5 ? 'steady ✓' : 'still changing…', gx, gy + gr + 72, { size: 11, color: Math.abs(gas - water) < 0.5 ? C.green : C.orange, align: 'center', w: 700 });
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Slider(g1, { id: 'pl-t', label: 'Bath temperature (heater / ice)', min: 0, max: 90, step: 10, value: target, fmt: v => v + ' °C', oninput: v => target = v });
+  const b = Btns(g1); Btn(b, 'Read gauge', read, 'pri');
+  Switch(g1, { label: 'Stir the water', value: stir, onchange: v => stir = v });
+  Switch(g1, { label: 'Fast heating', value: fast, onchange: v => fast = v });
+  Note(g1, 'Wait until the gauge stops moving: the air in the flask lags behind the water. Without stirring, the thermometer reads hot water near the heater.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((p0 * (x + 273.15) / T0 + gauss() * 0.15) * 10) / 10)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (4.2.1)', list(['Fully immerse a flask of dry air in a water bath; connect it to a pressure gauge with <b>short</b> tubing.', 'Start with ice-water at 0 °C. Heat in steps of 10 °C; at each, stir, wait until the gauge reading is steady, then record θ and p.', 'Plot p against θ (°C) and extrapolate to p = 0: the θ-intercept estimates absolute zero (≈ −273 °C).', 'Volume is constant, so p/T = constant with T in kelvin.'], true), 'wide');
+  Evaluate(P, [
+    ['Why wait until the gauge reading is steady?', ['The air must reach the same temperature as the water (thermal equilibrium)', 'The gauge needs to warm up', 'To let water evaporate', 'To reduce the volume'], 'The thermometer measures the water, not the air.'],
+    ['Air in the tubing outside the bath stays near room temperature. Effect?', ['p rises less than it should, so the gradient is too small and the estimate of absolute zero too low (more negative)', 'No effect', 'p is too high', 'Only random error'], 'Keep the tubing short.'],
+    ['Why stir the water?', ['So the whole bath (and thermometer) is at one temperature', 'To speed up evaporation', 'To add oxygen', 'To cool the gauge'], 'Avoid hot spots near the heater.'],
+    ['Why is absolute zero found by extrapolation rather than measured?', ['Real gases liquefy long before 0 K; the ideal-gas trend is extended to p = 0', 'Thermometers stop at 0 °C', 'It is too expensive', 'It can be measured directly'], 'The graph is a straight line we extend.'],
+  ]);
+}
+
+/* ---------- 4.2.8 specific heat capacity: electrical method ---------- */
+function mountSHC(P, L) {
+  Kit(P, [['1 kg aluminium block with two holes', true, 'one for the heater, one for the thermometer'], ['Immersion heater (12 V)', true, 'supplies energy VIt'], ['Ammeter + voltmeter', true, 'power = VI'], ['Stopwatch', true, 'time t'], ['Thermometer (0.1 °C)', true, 'temperature rise'], ['Insulating lagging', true, 'cuts heat loss'], ['Drop of oil', true, 'good thermal contact in the thermometer hole'], ['Top-pan balance', true, 'mass of the block'], ['Bunsen burner', false, 'energy input couldn’t be measured'], ['Joulemeter AND ammeter + voltmeter', false, 'either works; you don’t need both']]);
+  const S = L.stage(P.stageBox, { aspect: 1.6, minH: 330, maxH: 480, mobileAspect: 0.95 });
+  const m = 1.000, c0 = 900, V = 12.0, I = 4.17, th0 = 19.5;
+  let lag = true, oil = true, t = 0, run = false, Tb = th0, Tt = th0, fast = false, msg = 'Switch on and start the stopwatch, then read the thermometer every 60 s.';
+  const R = Results(P, L, {
+    iv: { h: 't / s', sym: 't', dp: 0 }, rd: { h: 'θ / °C', dp: 1 }, demo: [0, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600], reps: 1, minRows: 8, span: 400, spanTxt: '400 s', anom: 0.2,
+    cols: [], x: { h: 't / s', f: x => x }, y: { h: 'θ / °C', f: (x, m2) => m2 }, x0: 0,
+    start: 'Read θ at 0, 60, 120 … s.', gunit: '°C s⁻¹', graphHint: 'VI = mc (Δθ/Δt): use the gradient of the straight part (ignore the start while the heater warms up).',
+    extraChecks: () => [[lag, 'Block lagged'], [oil, 'Oil in the thermometer hole']],
+    result: { name: 'c', accepted: c0, tol: 0.06, from: g2 => V * I / (m * g2), how: g2 => `VI = mc × gradient, so c = (${fix(V, 1)} × ${fix(I, 2)}) ÷ (1.000 × ${num(g2, 3)})`, fmt: v => `${fix(v, 0)} J kg⁻¹ K⁻¹` },
+  });
+  function read() {
+    if (!run && t === 0) { const k = R.count(0) ? -1 : R.add(0, Math.round(Tt * 10) / 10); msg = k === -1 ? 'Already recorded at 0 s.' : `θ = ${fix(Tt, 1)} °C at 0 s. Now switch on.`; return; }
+    const mk = Math.round(t / 60) * 60; if (Math.abs(t - mk) > 4) { msg = `Read on the minute: the stopwatch says ${fix(t, 0)} s.`; return; }
+    if (R.count(mk)) { msg = `Already read at ${mk} s.`; return; }
+    const v = Math.round((Tt + gauss() * 0.04) * 10) / 10; R.add(mk, v); msg = `${mk} s: θ = ${fix(v, 1)} °C.`;
+  }
+  L.on(document, 'keydown', e => { if (e.code === 'Space' && run && document.activeElement && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); read(); } });
+  L.loop(dt => {
+    const step = dt * (fast ? 30 : 6);
+    if (run && t < 720) { t += step; const loss = (lag ? 0.05 : 0.7) * (Tb - 19.5); Tb += (V * I - loss) * step / (m * c0); }
+    else if (!run) { Tb += -(lag ? 0.05 : 0.7) * (Tb - 19.5) * step / (m * c0); }
+    Tt += (Tb - Tt) * Math.min(1, step / (oil ? 18 : 80));
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, bx = W * 0.14, by = H * 0.3, bw = W * 0.34, bh = H * 0.42;
+    if (lag) { c.fillStyle = alpha('#d6a35c', 0.5); c.fillRect(bx - 14, by - 4, bw + 28, bh + 18); }
+    const heatCol = clamp((Tb - 19.5) / 40, 0, 1); c.fillStyle = `rgb(${170 + 70 * heatCol},${175 - 60 * heatCol},${185 - 110 * heatCol})`; c.fillRect(bx, by, bw, bh); c.strokeStyle = C.ink2; c.lineWidth = 1.5; c.strokeRect(bx, by, bw, bh);
+    rich(c, 'aluminium block, m = 1.000 kg', bx + bw / 2, by + bh + 30, { size: 10.5, color: C.ink2, align: 'center' });
+    c.fillStyle = run ? '#ef4444' : '#6b7280'; c.fillRect(bx + bw * 0.28, by - 50, 14, bh * 0.75 + 50); rich(c, 'heater', bx + bw * 0.28 + 7, by - 60, { size: 10, color: C.muted, align: 'center' });
+    c.fillStyle = C.paper; c.fillRect(bx + bw * 0.68, by - 70, 8, bh * 0.7 + 70); c.strokeStyle = C.ink2; c.strokeRect(bx + bw * 0.68, by - 70, 8, bh * 0.7 + 70); if (oil) { c.fillStyle = alpha('#f59e0b', 0.7); c.fillRect(bx + bw * 0.68 - 2, by + bh * 0.6, 12, bh * 0.1); }
+    rich(c, oil ? 'thermometer (oil in hole)' : 'thermometer (air gap!)', bx + bw * 0.68 + 14, by - 64, { size: 10, color: oil ? C.muted : C.red });
+    if (!lag) for (let k = 0; k < 5; k++) { const yy = by + 10 + k * bh / 5; arrow(c, bx + bw + 4, yy, bx + bw + 24 + 10 * heatCol, yy, { color: alpha(C.red, 0.3 + heatCol * 0.6), width: 1.5, head: 5 }); }
+    const mx = W - 140;
+    meterBox(c, mx, 14, 126, `${fix(run ? V : 0, 1)} V`, 'voltmeter', '#ffd479'); meterBox(c, mx, 76, 126, `${fix(run ? I : 0, 2)} A`, 'ammeter', '#ffd479');
+    meterBox(c, mx, 138, 126, `${fix(Tt, 1)} °C`, 'thermometer', '#7CFC9A');
+    stopwatch(c, mx + 7, 200, `${fix(t, 0)} s`, run, run ? `next read: ${Math.ceil((t - 4) / 60) * 60} s` : 'stopwatch');
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const b = Btns(g1); Btn(b, 'Switch on + start stopwatch', () => { if (run) return; if (!R.count(0)) read(); run = true; msg = 'Heating. Read θ every 60 s (space bar works).'; }); Btn(b, 'Read θ (space)', read, 'pri'); Btn(b, 'Switch off', () => { run = false; });
+  Switch(g1, { label: 'Lagging on', value: lag, onchange: v => lag = v });
+  Switch(g1, { label: 'Oil in thermometer hole', value: oil, onchange: v => oil = v });
+  Switch(g1, { label: 'Fast stopwatch', value: fast, onchange: v => fast = v });
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2);
+  Btn(b2, 'Fill in the rest for me', () => { let T = th0, Tth = th0; const rec = {}; for (let s = 0; s <= 600; s += 1) { if (s % 60 === 0) rec[s] = Tth; T += (V * I - (lag ? 0.05 : 0.7) * (T - 19.5)) / (m * c0); Tth += (T - Tth) / (oil ? 18 : 80); } R.fill(x => Math.round((rec[x] + gauss() * 0.04) * 10) / 10); });
+  Btn(b2, 'Restart (cool block)', () => { R.clear(); t = 0; run = false; Tb = th0; Tt = th0; msg = 'Block back at room temperature.'; });
+  Card(P.below, 'Method and technique (4.2.8)', list(['Measure the mass of the block. Insert the heater and the thermometer (with a drop of oil) into the holes; wrap the block in lagging.', 'Connect the heater to a 12 V supply with an ammeter in series and voltmeter in parallel. Record V and I (keep them constant).', 'Record θ every 60 s for about 10 minutes.', 'Plot θ against t. Energy in = VIt = mcΔθ, so c = VI ÷ (m × gradient). Use the straight part of the graph.', 'Heat losses make Δθ too small, so c comes out too large.'], true), 'wide');
+  Evaluate(P, [
+    ['Without lagging, what happens to the value of c?', ['It comes out too large: some energy escapes, so Δθ is smaller than it should be', 'Too small', 'No change', 'It becomes negative'], 'c = VIt/(mΔθ): smaller Δθ → bigger c.'],
+    ['Why put a drop of oil in the thermometer hole?', ['Better thermal contact, so the thermometer reads the block’s temperature', 'To lubricate the thermometer', 'To stop the block rusting', 'To insulate the thermometer'], 'Air is a poor conductor.'],
+    ['Why is the graph curved at the start?', ['The heater and thermometer take time to warm up (thermal lag)', 'The block is cold', 'V and I are changing', 'Random error'], 'Use the later straight section.'],
+    ['How could you reduce heat-loss error further?', ['Start below room temperature and finish the same amount above it, so gains and losses cancel', 'Use a bigger current for longer', 'Remove the lagging', 'Use a thinner block'], 'Symmetric about room temperature.'],
+  ]);
+}
+
+/* ---------- 4.4.3 mass–spring oscillator ---------- */
+function mountSpring(P, L) {
+  Kit(P, [['Spring + clamp stand (G-clamped)', true, 'the oscillator; clamp it so it can’t topple'], ['Slotted masses (100 g)', true, 'vary the mass'], ['Stopwatch', true, 'time 10 oscillations'], ['Fiducial marker (pin)', true, 'start and stop timing at the centre'], ['Top-pan balance', true, 'check the masses'], ['Metre rule', false, 'only needed for the static method'], ['Light gate on a trolley', false, 'overkill for a 0.5 s period counted 10 times'], ['Protractor', false, 'that’s for the pendulum']]);
+  const S = L.stage(P.stageBox, { aspect: 1.2, minH: 400, maxH: 600, mobileAspect: 0.85 });
+  const k = 25.0, ms = 0.040;
+  let mass = 0.3, amp = 3, run = null, sw = 0, fast = false, msg = 'Choose a mass, pull it down a little and time 10 oscillations.';
+  const Tt = () => 2 * Math.PI * Math.sqrt((mass + ms / 3) / k);
+  const R = Results(P, L, {
+    iv: { h: 'm / kg', sym: 'm', dp: 3 }, rd: { h: '10T / s', dp: 2 }, demo: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6], reps: 3, minRows: 6, span: 0.4, spanTxt: '0.40 kg', anom: 0.05,
+    cols: [{ h: 'T / s', f: (x, m2) => m2 / 10, dp: 3 }, { h: 'T² / s²', f: (x, m2) => (m2 / 10) ** 2, dp: 3 }],
+    x: { h: 'm / kg', f: x => x }, y: { h: 'T² / s²', f: (x, m2) => (m2 / 10) ** 2 }, x0: 0, y0: 0,
+    start: 'Time 10 oscillations for each mass.', gunit: 's² kg⁻¹', graphHint: 'T² = (4π²/k) m: straight line, gradient 4π²/k. A small intercept comes from the spring’s own mass.',
+    result: { name: 'k', accepted: k, tol: 0.03, from: g2 => 4 * Math.PI ** 2 / g2, how: (g2, c) => `k = 4π² ÷ gradient = 4π² ÷ ${num(g2, 3)}. (Intercept ${num(c, 3)} s²: the spring’s own mass.)`, fmt: v => `${fix(v, 1)} N m⁻¹` },
+  });
+  function start() {
+    if (run) return; if (R.count(mass) >= 3) { msg = `Three readings at ${fix(mass * 1000, 0)} g: change the mass.`; return; }
+    if (amp / 100 > mass * G / k) { msg = 'Amplitude too big: the spring would go slack at the top. Use a smaller pull.'; return; }
+    const n = Math.random() < 0.08 ? (Math.random() < 0.5 ? 9 : 11) : 10;
+    run = { t: 0, T: Tt(), n, reading: Math.round((n * Tt() + gauss() * 0.06) * 100) / 100 }; msg = 'Released: timing 10 oscillations from the fiducial marker…';
+  }
+  L.loop(dt => {
+    let y = 0;
+    if (run) { run.t += dt * (fast ? 10 : 2); y = amp / 100 * Math.cos(2 * Math.PI * run.t / run.T); sw = run.t * run.reading / (run.n * run.T); if (run.t >= run.n * run.T) { const kk = R.add(mass, run.reading); msg = `10T = ${fix(run.reading, 2)} s (${kk} of 3 at ${fix(mass * 1000, 0)} g).`; sw = run.reading; run = null; } }
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cx = W * 0.4, top = 30, sc = (H - 140) / 0.45;
+    c.fillStyle = C.ink2; c.fillRect(cx - 130, top - 12, 160, 10); c.fillRect(cx - 136, top - 12, 8, H - 40); c.fillRect(cx - 170, H - 26, 100, 10);
+    const ext = mass * G / k, Lsp = 0.1 + ext + y; const yEnd = top + Lsp * sc;
+    const pts = [[cx, top]]; const coils = 16; for (let i = 1; i < coils * 2; i++) pts.push([cx + (i % 2 ? 12 : -12), top + 14 + (yEnd - top - 28) * i / (coils * 2)]); pts.push([cx, yEnd - 14], [cx, yEnd]); line(c, pts, { color: C.ink, width: 1.6 });
+    const hh = 10 + mass * 60; rrect(c, cx - 22, yEnd, 44, hh, 4); c.fillStyle = '#8b95a1'; c.fill(); rich(c, `${fix(mass * 1000, 0)} g`, cx + 30, yEnd + hh / 2, { size: 11, color: C.ink2, w: 700 });
+    const yEq = top + (0.1 + ext) * sc + hh / 2; line(c, [[cx + 40, yEq], [cx + 80, yEq]], { color: C.red, width: 2 }); rich(c, 'fiducial marker (equilibrium)', cx + 86, yEq, { size: 10.5, color: C.red });
+    if (!run) { line(c, [[cx - 40, yEq - amp / 100 * sc], [cx - 40, yEq + amp / 100 * sc]], { color: C.blue, width: 1.5 }); rich(c, `±${amp} cm`, cx - 46, yEq, { size: 10.5, color: C.blue, align: 'right' }); }
+    stopwatch(c, W - 128, 14, fix(sw, 2) + ' s', !!run, run ? `oscillation ${Math.min(run.n, Math.floor(run.t / run.T) + 1)}` : 'stopwatch');
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Slider(g1, { id: 'sp-m', label: 'Mass on the spring', min: 0.1, max: 0.6, step: 0.05, value: mass, fmt: v => fix(v * 1000, 0) + ' g', oninput: v => mass = v });
+  Slider(g1, { id: 'sp-a', label: 'Pull down by', min: 1, max: 15, step: 1, value: amp, fmt: v => v + ' cm', oninput: v => amp = v });
+  const b = Btns(g1); Btn(b, 'Time 10 oscillations', start, 'pri');
+  Switch(g1, { label: 'Fast timing', value: fast, onchange: v => fast = v });
+  Note(g1, 'Small amplitude, vertical motion only (no swinging). Start and stop the stopwatch as the mass passes the fiducial marker at the centre.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((10 * 2 * Math.PI * Math.sqrt((x + ms / 3) / k) + gauss() * 0.06) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique (4.4.3)', list(['Clamp the stand to the bench. Hang a mass, pull it down slightly and release so it moves vertically.', 'Time 10 oscillations from the fiducial marker at the equilibrium position; repeat 3 times.', 'Repeat for at least 6 masses.', 'T = 2π√(m/k), so T² = (4π²/k) m. Plot T² against m: gradient 4π²/k.', 'Check k statically: k = mg/extension. The graph’s intercept shows the spring’s own mass.'], true), 'wide');
+  Evaluate(P, [
+    ['Why time at the equilibrium position, not at the top or bottom?', ['The mass moves fastest there, so its passing moment is sharpest', 'It is easier to see', 'It is where it stops', 'To reduce amplitude'], 'At the extremes it lingers, making start/stop timing vague.'],
+    ['The T² against m line has a small positive intercept. Why?', ['The spring itself has mass that also oscillates', 'Air resistance', 'Reaction time', 'The spring is too stiff'], 'Effectively m + m_spring/3.'],
+    ['Why must the amplitude be small?', ['So the spring never goes slack and obeys Hooke’s law throughout', 'So T is smaller', 'To reduce air resistance only', 'Because T depends on amplitude'], 'Stay in the linear region.'],
+    ['Why G-clamp the stand?', ['So it doesn’t topple or move, which would change the motion', 'To make the spring stiffer', 'To earth it', 'To measure k'], 'Safety and a fixed support.'],
+  ]);
+}
+
+/* ---------- 4.6.8 half-life: protactinium generator ---------- */
+function mountHalfLife(P, L) {
+  Kit(P, [['Protactinium generator (sealed bottle)', true, 'Pa-234m, half-life ~70 s, separated into the top layer by shaking'], ['GM tube + scaler/counter', true, 'counts the β particles'], ['Stopwatch', true, 'count in 10 s windows'], ['Tray (spill containment)', true, 'contains the bottle if it leaks'], ['Tongs', false, 'the bottle is sealed; gloves and a tray are used'], ['Lead castle', false, 'for γ; this is a β source and the GM tube must face the top layer'], ['Ruler for distance', false, 'keep the distance fixed; you don’t vary it']]);
+  const S = L.stage(P.stageBox, { aspect: 1.7, minH: 300, maxH: 440, mobileAspect: 1.0 });
+  const lam = Math.log(2) / 70, C0 = 38, B = 0.45;
+  let mode = 'idle', t = 0, run = 0, bg = null, cnt = null, done = new Set(), fast = false, msg = 'Measure background, then shake the bottle and start: count for 10 s starting at 0, 20, 40 … s.';
+  const marks = [0, 20, 40, 60, 80, 100, 120, 140, 160, 180, 200];
+  const R = Results(P, L, {
+    iv: { h: 't / s', sym: 't', dp: 0 }, rd: { h: 'N (10 s)', dp: 0 }, demo: marks, reps: 3, minRows: 7, span: 140, spanTxt: '140 s', anom: 0.45,
+    cols: [{ h: 'C / s⁻¹', f: (x, m) => m / 10 - (bg || 0), dp: 1 }, { h: 'ln(C / s⁻¹)', f: (x, m) => Math.log(Math.max(0.05, m / 10 - (bg || 0))), dp: 3 }],
+    x: { h: 't / s', f: x => x }, y: { h: 'ln(C / s⁻¹)', f: (x, m) => Math.log(Math.max(0.05, m / 10 - (bg || 0))) }, x0: 0,
+    start: 'Three separate runs (re-shake between them).', gunit: 's⁻¹', graphHint: 'C = C₀e^(−λt), so ln C = ln C₀ − λt: gradient −λ, then t½ = ln 2 / λ.',
+    extraChecks: () => [[bg != null, 'Background measured and subtracted']],
+    result: { name: 't½', accepted: 70, tol: 0.1, from: m => -Math.log(2) / m, how: m => `gradient = −λ = ${num(m, 3)} s⁻¹, so t½ = ln 2 ÷ ${num(-m, 3)}`, fmt: v => `${fix(v, 0)} s` },
+  });
+  function startCount() {
+    if (mode === 'bgcount' || cnt) return;
+    if (mode !== 'run') { msg = 'Shake and start a run first.'; return; }
+    const mk = marks.find(x => Math.abs(t - x) <= 2); if (mk == null) { msg = `Start each 10 s count on a 20 s mark: the clock says ${fix(t, 0)} s.`; return; }
+    if (done.has(mk)) { msg = `Already counted at ${mk} s this run.`; return; }
+    if (R.count(mk) >= 3) { msg = `Three counts at ${mk} s already.`; return; }
+    done.add(mk); const mean = (C0 / lam) * (Math.exp(-lam * t) - Math.exp(-lam * (t + 10))) + B * 10; cnt = { mk, end: t + 10, N: poisson(mean) }; msg = `Counting ${mk}–${mk + 10} s…`;
+  }
+  L.loop(dt => {
+    const sp = fast ? 8 : 2;
+    if (mode === 'run' || mode === 'bgcount') t += dt * sp;
+    if (mode === 'bgcount' && t >= 60) { bg = Math.round(poisson(B * 60) / 60 * 100) / 100; mode = 'idle'; R.refresh(); msg = `Background = ${fix(bg, 2)} counts s⁻¹. Now shake the bottle and start a run.`; }
+    if (cnt && t >= cnt.end) { const k = R.add(cnt.mk, cnt.N); msg = `N = ${cnt.N} in ${cnt.mk}–${cnt.mk + 10} s (count ${k} of 3).`; cnt = null; }
+    if (mode === 'run' && t > 215) { mode = 'idle'; msg = `Run ${run} over. Shake again for the next run (the activity regrows in ~10 min; skipped here).`; }
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, bx = W * 0.2, by = H * 0.28;
+    const act = mode === 'run' ? Math.exp(-lam * t) : 0;
+    rrect(c, bx - 40, by, 80, 140, 10); c.fillStyle = alpha('#7fd1e8', 0.25); c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 2; c.stroke();
+    c.fillStyle = alpha('#f59e0b', 0.35 + 0.5 * act); c.fillRect(bx - 38, by + 2, 76, 64); c.fillStyle = alpha('#60a5fa', 0.35); c.fillRect(bx - 38, by + 66, 76, 72);
+    rich(c, 'organic layer (Pa-234m)', bx + 46, by + 30, { size: 10, color: C.muted }); rich(c, 'aqueous layer (U)', bx + 46, by + 100, { size: 10, color: C.muted });
+    rrect(c, bx - 12, by - 70, 24, 64, 6); c.fillStyle = C.ink2; c.fill(); rich(c, 'GM tube', bx + 20, by - 56, { size: 10, color: C.muted });
+    if (act > 0 && Math.random() < act * 0.9) { const a = rand(-0.4, 0.4); line(c, [[bx + a * 30, by], [bx + a * 50, by - 20]], { color: C.violet, width: 1.5 }); }
+    stopwatch(c, W - 128, 14, `${fix(t, 0)} s`, mode !== 'idle', mode === 'bgcount' ? 'background 60 s' : run ? `run ${run}` : 'clock');
+    meterBox(c, W - 140, 90, 124, cnt ? String(Math.round(cnt.N * clamp((t - cnt.mk) / 10, 0, 1))).padStart(4, '0') : '----', 'scaler (10 s count)', cnt ? '#7CFC9A' : '#ffd479');
+    if (mode === 'run') { const nx = marks.find(x => x >= t - 2); if (nx != null) rich(c, `next count starts: ${nx} s`, W - 78, 150, { size: 11, color: Math.abs(t - nx) <= 2 ? C.green : C.muted, align: 'center', w: 700 }); }
+    rich(c, bg != null ? `background ${fix(bg, 2)} s⁻¹` : 'background not measured', 14, 18, { size: 11.5, color: bg != null ? C.muted : C.red });
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  const b = Btns(g1); Btn(b, 'Measure background (60 s)', () => { if (mode !== 'idle') return; mode = 'bgcount'; t = 0; msg = 'Counting background with the generator away…'; }); Btn(b, 'Shake & start run', () => { if (mode !== 'idle') return; mode = 'run'; t = 0; run++; done = new Set(); msg = 'Layers separated: clock running. Start a 10 s count at each 20 s mark.'; });
+  const b1 = Btns(g1); Btn(b1, 'Start 10 s count', startCount, 'pri');
+  Switch(g1, { label: 'Fast clock', value: fast, onchange: v => fast = v });
+  Note(g1, 'Decay is random, so counts scatter: late counts are small and have a big % uncertainty (≈ 1/√N). That’s why you repeat the run.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { if (bg == null) { bg = 0.45; R.refresh(); } R.fill(x => poisson((C0 / lam) * (Math.exp(-lam * x) - Math.exp(-lam * (x + 10))) + B * 10)); }); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and safety (4.6.8)', list(['Measure the background count rate first.', 'Shake the generator so the Pa-234m moves into the top (organic) layer; let it settle and start the clock.', 'Count for 10 s every 20 s with the GM tube fixed over the top layer.', 'Subtract background; plot ln C against t: gradient −λ, t½ = ln 2/λ. Or read successive halvings from a C–t graph.', 'Safety: sealed bottle in a spill tray, wear gloves, minimise time near the source, wash hands.'], true), 'wide');
+  Evaluate(P, [
+    ['Why subtract the background count?', ['It isn’t from the source; leaving it in makes late count rates too high and the curve level off', 'It makes the numbers smaller', 'It reduces random error', 'Only γ sources need it'], 'Background is constant and unrelated to decay.'],
+    ['Why is ln C against t used rather than C against t?', ['Exponential decay becomes a straight line, gradient −λ', 'C can be negative', 'It removes background', 'It is quicker to plot'], 'Linearise the exponential.'],
+    ['Why do the points at large t scatter most on the ln C graph?', ['Small counts have a large % random uncertainty (≈ 1/√N)', 'The source runs out', 'The GM tube warms up', 'Systematic error'], 'Random nature of decay.'],
+    ['Why must the GM tube stay in a fixed position?', ['Count rate depends on distance and geometry; only time should change', 'To stop it overheating', 'Safety', 'To measure background'], 'Control variable.'],
+  ]);
+}
+
+/* ---------- 4.6.1 absorption of α, β and γ ---------- */
+function mountAbsorption(P, L) {
+  Kit(P, [['GM tube + counter', true, 'detects the radiation'], ['Sealed α, β, γ sources + tongs', true, 'handle sources at arm’s length with tongs'], ['Absorbers: paper, aluminium, lead', true, 'test how far each radiation penetrates'], ['Lead block / holder', true, 'fixes the source–tube distance'], ['Stopwatch / timed counter', true, 'count for a fixed time'], ['Gloves only, no tongs', false, 'never handle a source with fingers, even gloved'], ['Light meter', false, 'ionising radiation isn’t detected by a light meter']]);
+  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 290, maxH: 420, mobileAspect: 1.0 });
+  const C0 = { a: 25, b: 30, g: 40 }, mu = 0.066, B = 0.45;
+  let src = 'g', abs = 'lead', x = 0, mode = 'idle', tc = 0, target = 0, fast = false, mystery = null, survey = [], msg = 'Pick a source and absorber, then count for 60 s.';
+  const rate = (s, a, xx) => {
+    if (s === 'a') return a === 'none' ? C0.a : 0;
+    if (s === 'b') return a === 'none' ? C0.b : a === 'paper' ? C0.b * 0.95 : a === 'al' ? C0.b * Math.exp(-xx / 0.9) * (xx >= 3.5 ? 0 : 1) : 0;
+    return a === 'lead' ? C0.g * Math.exp(-mu * xx) : a === 'al' ? C0.g * Math.exp(-0.015 * xx) : C0.g;
+  };
+  const cur = () => mystery || src;
+  const R = Results(P, L, {
+    iv: { h: 'x / mm', sym: 'x', dp: 1 }, rd: { h: 'N (60 s)', dp: 0 }, demo: [0, 5, 10, 15, 20, 25, 30], reps: 2, minRows: 6, span: 20, spanTxt: '20 mm', anom: 0.2,
+    cols: [{ h: 'C / s⁻¹', f: (xx, m) => m / 60 - B, dp: 2 }, { h: 'ln(C / s⁻¹)', f: (xx, m) => Math.log(Math.max(0.05, m / 60 - B)), dp: 3 }],
+    x: { h: 'x / mm (lead)', f: xx => xx }, y: { h: 'ln(C / s⁻¹)', f: (xx, m) => Math.log(Math.max(0.05, m / 60 - B)) }, x0: 0,
+    start: 'Only γ through lead goes into this table (that’s the graph). Everything else goes in the survey.', gunit: 'mm⁻¹', graphHint: 'C = C₀e^(−μx): ln C against x has gradient −μ. Half-thickness = ln 2/μ.',
+    result: { name: 'half-thickness of lead', accepted: Math.log(2) / mu, tol: 0.12, from: m => -Math.log(2) / m, how: m => `μ = −gradient = ${num(-m, 3)} mm⁻¹, so x½ = ln 2 ÷ μ`, fmt: v => `${fix(v, 1)} mm` },
+  });
+  const sv = el('div', { class: 'rtable' }); P.stageBox.append(el('div', { class: 'stage-missions' }, el('div', { class: 'gh' }, 'Absorber survey (background 0.45 s⁻¹ already subtracted)'), sv));
+  const NAMES = { a: 'α (Am-241)', b: 'β (Sr-90)', g: 'γ (Co-60)' }, ANAME = { none: 'none', paper: 'paper', al: 'aluminium', lead: 'lead' };
+  function drawSurvey() { sv.innerHTML = survey.length ? `<div class="tbl-wrap"><table class="tbl rt"><tr><th>source</th><th>absorber</th><th>N in 60 s</th><th>C / s⁻¹</th></tr>${survey.slice(-10).map(r => `<tr><td>${r.s}</td><td>${r.a}</td><td>${r.N}</td><td>${fix(Math.max(0, r.N / 60 - B), 2)}</td></tr>`).join('')}</table></div>` : '<p class="key">No counts yet.</p>'; }
+  drawSurvey();
+  function count() { if (mode !== 'idle') return; mode = 'count'; tc = 0; target = poisson(60 * (rate(cur(), abs, x) + B)); msg = 'Counting for 60 s…'; }
+  L.loop(dt => {
+    if (mode === 'count') { tc += dt * (fast ? 40 : 12); if (tc >= 60) { mode = 'idle'; survey.push({ s: mystery ? 'mystery' : NAMES[src], a: abs === 'none' || abs === 'paper' ? ANAME[abs] : `${ANAME[abs]} ${fix(x, 1)} mm`, N: target }); drawSurvey(); if (!mystery && src === 'g' && (abs === 'lead' || abs === 'none')) { const xx = abs === 'none' ? 0 : x; if (R.count(xx) < 2) R.add(xx, target); } msg = `N = ${target} in 60 s → C = ${fix(Math.max(0, target / 60 - B), 2)} s⁻¹ (corrected).`; } }
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, y = H * 0.5, sx = W * 0.14, gx = W * 0.56;
+    rrect(c, sx - 40, y - 30, 40, 60, 4); c.fillStyle = '#6b7280'; c.fill(); dot(c, sx - 6, y, 6, '#ffd400', C.ink); rich(c, mystery ? 'mystery source' : NAMES[src], sx - 20, y + 46, { size: 10.5, color: C.ink2, align: 'center' });
+    rrect(c, gx, y - 12, 100, 24, 6); c.fillStyle = C.ink2; c.fill(); c.fillStyle = '#c7cdd6'; c.fillRect(gx, y - 9, 5, 18); rich(c, 'GM tube (3 cm away)', gx + 50, y - 24, { size: 10.5, color: C.muted, align: 'center' });
+    if (abs !== 'none') { const thick = abs === 'paper' ? 3 : 6 + x * (abs === 'lead' ? 1.6 : 6); c.fillStyle = abs === 'paper' ? '#f8fafc' : abs === 'al' ? '#cbd5e1' : '#64748b'; c.fillRect((sx + gx) / 2 - thick / 2, y - 40, thick, 80); c.strokeStyle = C.ink2; c.lineWidth = 1; c.strokeRect((sx + gx) / 2 - thick / 2, y - 40, thick, 80); rich(c, abs === 'paper' ? 'paper' : `${ANAME[abs]} ${fix(x, 1)} mm`, (sx + gx) / 2, y - 50, { size: 10.5, color: C.ink2, align: 'center' }); }
+    if (mode === 'count') { const through = rate(cur(), abs, x) > 0.5; for (let k = 0; k < 6; k++) { const ph = ((performance.now() / 600 + k / 6) % 1); const stop = through ? gx : (sx + gx) / 2 - 4; const X = sx + (stop - sx) * ph; dot(c, X, y + Math.sin(k * 2.3) * 12, 2.5, C.violet); } }
+    meterBox(c, W - 140, 14, 124, String(mode === 'count' ? Math.round(target * tc / 60) : survey.length ? survey[survey.length - 1].N : 0).padStart(5, '0'), `counter · ${fix(mode === 'count' ? tc : 0, 0)} / 60 s`, mode === 'count' ? '#7CFC9A' : '#ffd479');
+    rich(c, msg, 14, H - 12, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Step 2 · Do the experiment');
+  Seg(g1, { label: 'Source', options: [['a', 'α'], ['b', 'β'], ['g', 'γ']], value: src, onchange: v => { src = v; mystery = null; } });
+  Seg(g1, { label: 'Absorber', options: [['none', 'none'], ['paper', 'paper'], ['al', 'aluminium'], ['lead', 'lead']], value: abs, onchange: v => abs = v, wrap: true });
+  Slider(g1, { id: 'ab-x', label: 'Absorber thickness', min: 0, max: 30, step: 2.5, value: x, fmt: v => fix(v, 1) + ' mm', oninput: v => x = v });
+  const b = Btns(g1); Btn(b, 'Count for 60 s', count, 'pri');
+  Switch(g1, { label: 'Fast counting', value: fast, onchange: v => fast = v });
+  const g3 = Group(P.side, 'Identify a mystery source');
+  const fb = el('div', { class: 'drill-fb' });
+  const b3 = Btns(g3); Btn(b3, 'New mystery source', () => { mystery = pick(['a', 'b', 'g']); fb.className = 'drill-fb'; fb.innerHTML = 'Use the absorbers to work out what it is.'; });
+  const b4 = Btns(g3); for (const [k, t2] of [['a', 'It’s α'], ['b', 'It’s β'], ['g', 'It’s γ']]) Btn(b4, t2, () => { if (!mystery) { fb.innerHTML = 'Get a mystery source first.'; return; } const ok = k === mystery; fb.className = 'drill-fb ' + (ok ? 'ok' : 'no'); fb.innerHTML = ok ? `✓ Yes: ${NAMES[mystery]}. ${{ a: 'Stopped by paper (and by a few cm of air).', b: 'Passes paper, stopped by a few mm of aluminium.', g: 'Passes aluminium; only reduced (not stopped) by lead.' }[mystery]}` : '✗ Not quite: compare counts with no absorber, paper, 3–5 mm aluminium, then lead.'; });
+  g3.append(fb);
+  Note(g1, 'α: stopped by paper. β: stopped by ~3 mm aluminium. γ: reduced, never stopped, by lead (exponential). Always subtract background.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the γ–lead table', () => R.fill(xx => poisson(60 * (C0.g * Math.exp(-mu * xx) + B)))); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and safety (4.6.1)', list(['Measure background. Fix the source and GM tube a few cm apart.', 'Count with no absorber, then with paper, increasing thicknesses of aluminium, then lead. Count for the same time each run.', 'α is stopped by paper (and ~5 cm of air); β by a few mm of aluminium; γ is only gradually reduced by lead.', 'For γ in lead, plot ln C against x: gradient −μ, half-thickness ln 2/μ.', 'Safety: tongs, never point at anyone, minimum time, return sources to their box straight away.'], true), 'wide');
+  Evaluate(P, [
+    ['Why do α particles have such a short range?', ['They are heavily ionising, so they lose their energy quickly', 'They are slow because they are light', 'They have no charge', 'They are absorbed by GM tubes'], 'Large charge and mass → strong ionisation.'],
+    ['A source’s count drops a lot with paper and again with 3 mm aluminium, but some counts remain with 5 mm Al. What does it emit?', ['α, β and γ', 'α only', 'β only', 'γ only'], 'Each drop removes one kind; what remains through Al is γ.'],
+    ['Why is γ never completely stopped by lead?', ['Its absorption is exponential: each thickness removes a fixed fraction', 'Lead is transparent', 'γ has no energy', 'The GM tube detects background only'], 'C = C₀e^(−μx).'],
+    ['Why count for 60 s rather than 10 s?', ['More counts → smaller % random uncertainty', 'The source needs warming up', 'To include background', 'To reduce activity'], '% uncertainty ≈ 100/√N.'],
+  ]);
 }
 
 /* ---------- Data analysis: linearise with logs ---------- */
@@ -9807,31 +10913,104 @@ function mountLogs(P, L) {
   ] });
 }
 
+const PRAC_TRAPS = ['Every column heading needs a quantity <b>and</b> unit: <b>t / s</b>, not just “time”.', 'Keep the same number of decimal places down a column, matching the instrument’s resolution.', 'Repeat, average, and reject anomalies (say which and why).', 'Use a large gradient triangle: at least half the line.', 'A systematic error shifts the intercept; a random error scatters the points.', 'Don’t force a line through the origin if the data don’t go there.'];
+const PRAC_NOTES = [
+  ['How each practical works here', '<b>Step 1</b> pick the apparatus (wrong picks explain why). <b>Step 2</b> do it: every reading has real instrument resolution, reaction time, zero errors and the odd anomaly. <b>Step 3</b> the table fills as you go; draw the best-fit and worst lines yourself for the answer and its % uncertainty. <b>Step 4</b> evaluate: errors, safety, improvements.'],
+  ['Tables', 'Independent variable first. Headings as quantity / unit. Repeats, then the mean, then processed columns. Decimal places match the instrument.'],
+  ['Graphs', 'Points cover more than half the grid; sensible scales; crosses; error bars from half the range of the repeats; best-fit line balanced through the points; worst acceptable line through the error bars.'],
+  ['Uncertainty', '% uncertainty in the gradient = |best − worst| ÷ best × 100. Products and quotients: add % uncertainties. Powers: multiply the % uncertainty by the power.'],
+];
 topic({
-  id: 'practical', code: 'P', unit: 'A2 3', title: 'Practical Techniques', short: 'Practicals',
-  blurb: 'Do the practical without the hassle: set up the apparatus, take every reading yourself, reject anomalies, draw the lines and get the answer with its uncertainty.',
+  id: 'pracas1', code: 'P1', unit: 'AS 3', title: 'AS 1 Practicals: Mechanics and Electricity', short: 'AS 1 practicals',
+  blurb: 'Every AS 1 practical, done properly: g by free fall, I–V characteristics, resistivity and internal resistance.',
   outcomes: [
-    ['P.1', 'choose a suitable range and number of readings, take repeat readings and use instruments to their resolution', 'pendulum'],
-    ['P.2', 'record results in a table with headings, units and consistent decimal places; identify and reject anomalous readings', 'pendulum'],
-    ['P.3', 'follow a time-dependent process with a stopwatch and meter (capacitor discharge)', 'discharge'],
-    ['P.4', 'correct count rates for background radiation and handle a radioactive source safely', 'gamma'],
-    ['P.5', 'use a balance and ammeter to measure a force on a current-carrying conductor (current balance)', 'balance'],
-    ['P.6', 'draw best-fit and worst acceptable lines and use the gradient and intercept to find a quantity and its uncertainty', 'pendulum'],
+    ['1.4.6', 'describe an experiment to measure the acceleration of free fall, g', 'freefall'],
+    ['1.11.4', 'describe an experiment to obtain the I–V characteristic of a resistor, filament lamp and diode', 'iv'],
+    ['1.11.5', 'describe an experiment to determine the resistivity of a metal', 'resistivity'],
+    ['1.12.2', 'describe an experiment to measure the emf and internal resistance of a cell', 'emf'],
   ],
   labs: [
-    { id: 'pendulum', title: 'Pendulum → g', hint: 'T² against l', spec: ['P.1', 'P.2', 'P.6'], mount: mountPendulumG, noFill: true },
-    { id: 'discharge', title: 'Capacitor discharge → C', hint: 'ln V against t', spec: ['P.3', 'P.6'], mount: mountDischarge, noFill: true },
-    { id: 'gamma', title: 'γ inverse-square law', hint: '1/√C against d', spec: ['P.4', 'P.6'], mount: mountGammaISL, noFill: true },
-    { id: 'balance', title: 'Current balance → B', hint: 'F against I', spec: ['P.5', 'P.6'], mount: mountCurrentBalance, noFill: true },
+    { id: 'freefall', title: 'Free fall → g', hint: 'h against t²', spec: ['1.4.6'], mount: mountFreeFall, noFill: true },
+    { id: 'iv', title: 'I–V characteristics', hint: 'resistor, lamp, diode', spec: ['1.11.4'], mount: mountIV, noFill: true },
+    { id: 'resistivity', title: 'Resistivity of a wire', hint: 'R against l', spec: ['1.11.5'], mount: mountResistivity, noFill: true },
+    { id: 'emf', title: 'emf and internal resistance', hint: 'V against I', spec: ['1.12.2'], mount: mountEMF, noFill: true },
   ],
-  equations: [['T = 2\\pi\\sqrt{l/g}', 'T² = (4π²/g) l'], ['V = V_0 e^{-t/RC}', 'ln V = ln V₀ − t/RC'], ['C = k/(d + d_0)^2', '1/√C = (d + d₀)/√k'], ['F = BIL', 'F = Δm g'], ['\\% \\text{ uncertainty} = \\frac{|\\text{best} - \\text{worst}|}{\\text{best}} \\times 100', '']],
-  traps: ['Every column heading needs a quantity <b>and</b> unit: <b>t / s</b>, not just “time”.', 'Keep the same number of decimal places down a column, matching the instrument.', 'Time many oscillations, not one, to cut the percentage uncertainty.', 'Subtract the background count before processing radioactivity data.', 'Use a large gradient triangle: at least half the line.', 'Don’t force a line through the origin if the data don’t go there: an intercept can mean a systematic error.'],
-  notes: [
-    ['Tables', 'Independent variable first. Headings as quantity / unit. Repeat readings, then the mean, then processed columns. Same decimal places as the instrument resolution; processed values to the same number of significant figures as the data.'],
-    ['Anomalies', 'A reading far from its repeats or from the trend. Repeat it if you can; otherwise leave it out of the mean (and say so), and ignore it when drawing the line.'],
-    ['Graphs', 'Points cover more than half the grid; sensible scales (1, 2, 5); plot with crosses; error bars from half the range of the repeats; a best-fit line balanced through the points; a worst acceptable line that still passes through all the error bars.'],
-    ['Uncertainty', '% uncertainty in the gradient = |best − worst| ÷ best × 100. Products and quotients: add % uncertainties. Powers: multiply the % uncertainty by the power.'],
+  equations: [['h = \\frac{1}{2} g t^2', 'gradient of h–t² = g/2'], ['R = \\rho l / A', 'gradient of R–l = ρ/A'], ['V = E - Ir', 'intercept E, gradient −r'], ['A = \\pi d^2/4', '']],
+  traps: PRAC_TRAPS, notes: PRAC_NOTES,
+});
+topic({
+  id: 'pracas2', code: 'P2', unit: 'AS 3', title: 'AS 2 Practicals: Waves and Photons', short: 'AS 2 practicals',
+  blurb: 'Refractive index, focal length, stationary waves in a resonance tube, Young’s slits, the diffraction grating and the Planck constant.',
+  outcomes: [
+    ['2.2.2', 'describe an experiment to measure the refractive index of a material', 'refractive'],
+    ['2.3.4', 'describe an experiment to measure the focal length of a converging lens', 'focal'],
+    ['2.4.2', 'describe experiments to demonstrate stationary waves (speed of sound by resonance tube)', 'resonance'],
+    ['2.4.5', 'describe Young’s double-slit experiment and use λ = ay/D', 'young'],
+    ['2.4.7', 'describe an experiment to measure wavelength with a diffraction grating', 'grating'],
+    ['2.5.3', 'describe an experiment to determine the Planck constant', 'planck'],
   ],
+  labs: [
+    { id: 'refractive', title: 'Refractive index', hint: 'sin i against sin r', spec: ['2.2.2'], mount: mountRefractive, noFill: true },
+    { id: 'focal', title: 'Focal length of a lens', hint: '1/v against 1/u', spec: ['2.3.4'], mount: mountFocal, noFill: true },
+    { id: 'resonance', title: 'Resonance tube → v', hint: 'l against 1/f', spec: ['2.4.2'], mount: mountResonance, noFill: true },
+    { id: 'young', title: 'Young’s double slits → λ', hint: 'y against D', spec: ['2.4.5'], mount: mountYoung, noFill: true },
+    { id: 'grating', title: 'Diffraction grating → λ', hint: 'sin θ against n', spec: ['2.4.7'], mount: mountGrating, noFill: true },
+    { id: 'planck', title: 'Planck constant from LEDs', hint: 'V against 1/λ', spec: ['2.5.3'], mount: mountPlanck, noFill: true },
+  ],
+  equations: [['n = \\sin i / \\sin r', ''], ['1/f = 1/u + 1/v', ''], ['l + e = \\lambda/4', ''], ['\\lambda = ay/D', ''], ['d\\sin\\theta = n\\lambda', ''], ['eV_a = hc/\\lambda', '']],
+  traps: PRAC_TRAPS, notes: PRAC_NOTES,
+});
+topic({
+  id: 'practical', code: 'P3', unit: 'A2 3', title: 'A2 1 Practicals: Solids, Gases, Heat and Oscillations', short: 'A2 1 practicals',
+  blurb: 'Young modulus, Boyle’s law, the pressure law and absolute zero, specific heat capacity, the pendulum and the mass–spring system.',
+  outcomes: [
+    ['4.1.5', 'perform and describe an experiment to determine the Young modulus', 'youngmod'],
+    ['4.2.1a', 'show that pV = constant for a fixed mass of gas at constant temperature (Boyle’s law)', 'boyle'],
+    ['4.2.1b', 'show that p/T = constant at constant volume, and estimate absolute zero', 'plaw'],
+    ['4.2.8', 'perform and describe an electrical method for determining specific heat capacity', 'shc'],
+    ['4.4.3a', 'investigate experimentally the motion of the simple pendulum', 'pendulum'],
+    ['4.4.3b', 'investigate experimentally the motion of the loaded spiral spring', 'spring'],
+  ],
+  labs: [
+    { id: 'youngmod', title: 'Young modulus of a wire', hint: 'e against F', spec: ['4.1.5'], mount: mountYoungMod, noFill: true },
+    { id: 'boyle', title: 'Boyle’s law', hint: 'p against 1/V', spec: ['4.2.1a'], mount: mountBoyle, noFill: true },
+    { id: 'plaw', title: 'Pressure law → absolute zero', hint: 'p against θ', spec: ['4.2.1b'], mount: mountPressureLaw, noFill: true },
+    { id: 'shc', title: 'Specific heat capacity', hint: 'θ against t', spec: ['4.2.8'], mount: mountSHC, noFill: true },
+    { id: 'pendulum', title: 'Simple pendulum → g', hint: 'T² against l', spec: ['4.4.3a'], mount: mountPendulumG, noFill: true },
+    { id: 'spring', title: 'Mass–spring → k', hint: 'T² against m', spec: ['4.4.3b'], mount: mountSpring, noFill: true },
+  ],
+  equations: [['E = \\frac{FL}{Ae}', ''], ['pV = nRT', ''], ['VIt = mc\\Delta\\theta', ''], ['T = 2\\pi\\sqrt{l/g}', ''], ['T = 2\\pi\\sqrt{m/k}', '']],
+  traps: PRAC_TRAPS, notes: PRAC_NOTES,
+});
+topic({
+  id: 'pracnuc', code: 'P4', unit: 'A2 3', title: 'A2 1 Practicals: Radioactivity', short: 'Radioactivity practicals',
+  blurb: 'Absorption of α, β and γ, the half-life of protactinium and the inverse-square law for γ.',
+  outcomes: [
+    ['4.6.1', 'investigate how the penetration and range of α, β and γ depend on their nature (absorption)', 'absorb'],
+    ['4.6.8', 'describe an experiment to measure the half-life of a radioactive source', 'halflife'],
+    ['4.6.x', 'correct for background and verify the inverse-square law for γ radiation', 'gamma'],
+  ],
+  labs: [
+    { id: 'absorb', title: 'Absorption of α, β, γ', hint: 'ln C against x', spec: ['4.6.1'], mount: mountAbsorption, noFill: true },
+    { id: 'halflife', title: 'Half-life (protactinium)', hint: 'ln C against t', spec: ['4.6.8'], mount: mountHalfLife, noFill: true },
+    { id: 'gamma', title: 'γ inverse-square law', hint: '1/√C against d', spec: ['4.6.x'], mount: mountGammaISL, noFill: true },
+  ],
+  equations: [['C = C_0 e^{-\\mu x}', 'x½ = ln 2/μ'], ['A = A_0 e^{-\\lambda t}', 't½ = ln 2/λ'], ['C = k/(d + d_0)^2', '']],
+  traps: ['Always subtract the background count rate first.', ...PRAC_TRAPS.slice(0, 4)], notes: PRAC_NOTES,
+});
+topic({
+  id: 'praca22', code: 'P5', unit: 'A2 3', title: 'A2 2 Practicals: Capacitors and Magnetic Fields', short: 'A2 2 practicals',
+  blurb: 'The RC time constant from a capacitor discharge, and B from a current balance.',
+  outcomes: [
+    ['5.4.5', 'describe an experiment to determine the time constant of an RC circuit', 'discharge'],
+    ['5.5.x', 'measure magnetic flux density using a current balance (F = BIl)', 'balance'],
+  ],
+  labs: [
+    { id: 'discharge', title: 'Capacitor discharge → RC', hint: 'ln V against t', spec: ['5.4.5'], mount: mountDischarge, noFill: true },
+    { id: 'balance', title: 'Current balance → B', hint: 'F against I', spec: ['5.5.x'], mount: mountCurrentBalance, noFill: true },
+  ],
+  equations: [['V = V_0 e^{-t/RC}', 'ln V = ln V₀ − t/RC'], ['F = BIl', 'F = Δm g']],
+  traps: PRAC_TRAPS, notes: PRAC_NOTES,
 });
 topic({
   id: 'analysis', code: 'D', unit: 'A2 3', title: 'Data Analysis', short: 'Data analysis',
@@ -9859,6 +11038,7 @@ function tiles(items) { return `<div class="spec-tiles">${items.map(([h, b]) => 
 const UNITS = [
   { id: 'as1', no: 'AS 1', level: 'AS', title: 'Forces, Energy and Electricity' },
   { id: 'as2', no: 'AS 2', level: 'AS', title: 'Waves, Photons and Astronomy' },
+  { id: 'as3', no: 'AS 3', level: 'AS', title: 'Practical Techniques and Data Analysis', short: 'AS Practicals' },
   { id: 'a21', no: 'A2 1', level: 'A2', title: 'Deformation of Solids, Thermal Physics, Circular Motion, Oscillations and Atomic and Nuclear Physics', short: 'Solids, Thermal, Circular Motion, Oscillations and Nuclear' },
   { id: 'a22', no: 'A2 2', level: 'A2', title: 'Fields, Capacitors and Particle Physics' },
   { id: 'a23', no: 'A2 3', level: 'A2', title: 'Practical Techniques and Data Analysis', short: 'Practicals and Data Analysis' },
@@ -9942,7 +11122,7 @@ function unitPage(u) {
 function slimHead(w, u, title, lead) { w.append(crumbs(uLink(u), title), el('header', { class: 'phead slim', html: `<div><h1>${title} <span class="muted">· ${u.no}</span></h1><p>${lead}</p></div>` })); }
 function specPage(u) {
   const w = page('spec', `Physics ${u.no} spec`), ticks = Store.get('ticks', {});
-  slimHead(w, u, 'Spec checklist', u.id === 'a23' ? 'Tick each skill once you can do it. A2 3 is assessed by practical tasks and data analysis, so these are BCS Academy’s summary of the skills, not CCEA wording.' : 'Tick each outcome once you could teach it. Wording follows the CCEA specification; check the official document for exact phrasing.');
+  slimHead(w, u, 'Spec checklist', (u.id === 'a23' || u.id === 'as3') ? 'Tick each skill once you can do it. A2 3 is assessed by practical tasks and data analysis, so these are BCS Academy’s summary of the skills, not CCEA wording.' : 'Tick each outcome once you could teach it. Wording follows the CCEA specification; check the official document for exact phrasing.');
   const spec = el('div', { class: 'spec' }); w.append(spec);
   for (const t of topicsIn(u)) {
     const barI = el('i'), cnt = el('span', { class: 'mono muted cnt' });
@@ -9984,7 +11164,7 @@ function topicPage(t, labId) {
     if (t.equations) EqCard(topicCards, `Equations · ${t.code}`, t.equations);
     if (t.traps) Card(topicCards, 'Exam traps', list(t.traps), 'traps');
     const outs = Card(topicCards, 'Spec outcomes in this section', null, 'wide');
-    outs.append(el('p', { class: 'muted small' }, t.unit === 'A2 3' ? 'A2 3 is assessed by practical tasks (Booklet A) and data analysis (Booklet B), so these are BCS Academy’s summary of the skills it tests, not CCEA wording.' : 'Wording follows the CCEA specification; check the official document for exact phrasing.'));
+    outs.append(el('p', { class: 'muted small' }, (t.unit === 'A2 3' || t.unit === 'AS 3') ? 'Each practical is listed under the spec reference where CCEA asks you to describe or perform it. AS 3 and A2 3 are assessed by practical tasks (Booklet A) and data analysis (Booklet B).' : 'Wording follows the CCEA specification; check the official document for exact phrasing.'));
     outs.append(el('dl', { class: 'ro outlist', html: t.outcomes.map(([c, x]) => `<dt class="mono">${c}</dt><dd>${x}</dd>`).join('') }));
     const i = TOPICS.indexOf(t), prev = TOPICS[i - 1], next = TOPICS[i + 1];
     const pager = el('div', { class: 'pager' });

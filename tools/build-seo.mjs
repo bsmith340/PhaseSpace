@@ -102,11 +102,11 @@ const SUBJ = {
   further: { slug: 'further-maths', name: 'Further Mathematics', label: 'Further Maths', board: 'CCEA GCE Further Mathematics (2018)', app: '/#/further', tint: 'f',
     lead: 'Revision notes for every unit of CCEA GCE Further Mathematics: further pure, mechanics, statistics and discrete & decision maths, with full proofs.' },
   physics: { slug: 'physics', name: 'Physics', label: 'Physics', board: 'CCEA GCE Physics (2016)', app: '/#/physics', tint: 'p',
-    lead: 'Revision notes for CCEA GCE Physics AS 1, AS 2, A2 1, A2 2 and A2 3: key ideas, equations and common mistakes for every section, with live labs in the app.' },
+    lead: 'Revision notes for CCEA GCE Physics AS 1, AS 2, AS 3, A2 1, A2 2 and A2 3: key ideas, equations and common mistakes for every section, with live labs in the app.' },
   biology: { slug: 'gcse-biology', name: 'GCSE Biology', label: 'Biology', board: 'CCEA GCSE Science (2017): Single and Double Award', app: '/#/biology', tint: 'b',
     lead: 'Revision notes for the biology units of CCEA GCSE Science: Single Award Unit 1 and Double Award B1 and B2, learning outcome by learning outcome, each with an interactive simulation in the app.' },
 };
-const UNIT_ORDER = ['AS 1', 'AS 2', 'A2 1', 'A2 2', 'A2 3', 'Single', 'B1', 'B2'];
+const UNIT_ORDER = ['AS 1', 'AS 2', 'AS 3', 'A2 1', 'A2 2', 'A2 3', 'Single', 'B1', 'B2'];
 
 // stable slugs: once a page has a URL it keeps it, even if its title changes later (tools/seo/slugs.json)
 let SLUGS = {}; try { SLUGS = JSON.parse(fs.readFileSync(SLUGS_FILE, 'utf8')); } catch { }
