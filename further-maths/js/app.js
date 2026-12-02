@@ -309,6 +309,18 @@ function viewPoint(id, tab = 'learn') {
   }
 }
 
+// B2 video walkthroughs of real past papers (js/b2-videos.js)
+function viewB2Video(id) {
+  const v = typeof B2VIDS !== 'undefined' && B2VIDS.find(x => x.id === id);
+  if (!v) { location.replace('#/bd2/papers'); return; }
+  mount(`${crumbs(`<a href="${cr('papers')}">Past papers</a>`, `${v.short} video`)}
+  <header class="phead slim"><div><h1>${esc(v.title)}</h1><p class="muted">Walkthrough against the CCEA mark scheme · ${v.scenes.length} question parts · ${v.marks} marks · ≈ ${B2VIDEO.minutes(v)} min at 1.25×</p></div></header>
+  <div id="b2vp"></div>
+  <nav class="pn">${B2VIDS.filter(x => x.id !== id).map(x => `<a class="btn ghost" href="#/bd2/papers/video/${x.id}">▶ ${esc(x.short)} walkthrough</a>`).join('')}<a class="btn ghost" href="${cr('papers')}">All past papers</a></nav>
+  <p class="muted small">Questions © CCEA, shown for revision with the official paper and mark scheme from CCEA’s website. ${v.paper ? '' : 'The 2024 question paper is not included yet, so this walkthrough follows the mark scheme question by question.'}</p>`);
+  cleanup.push(B2VIDEO.mount($('#b2vp'), id));
+}
+
 // GCSE Biology past papers: CCEA's own pages (no question bank here yet)
 function bioPapers() {
   return `<div class="card bio-pp"><p><b>Official CCEA past papers and mark schemes</b> for ${esc(C.unit)}. They open on CCEA’s website.</p>
@@ -515,7 +527,8 @@ function route() {
     if (v === 'drill') return viewDrill(qs);
     if (v === 'sprint') return viewSprint();
     if (v === 'formulae') return viewFormulae();
-    if (v === 'papers') return C.qual === 'biology' ? mount(`${crumbs('Past papers')}<header class="phead slim"><div><h1>Past papers · ${C.short}</h1></div></header>${bioPapers()}`) : PAPERS.route(r, parts.slice(2), mount);
+    if (v === 'papers' && C.id === 'bd2' && parts[2] === 'video' && typeof B2VIDEO !== 'undefined') return viewB2Video(parts[3]);
+    if (v === 'papers') return C.qual === 'biology' ? mount(`${crumbs('Past papers')}<header class="phead slim"><div><h1>Past papers · ${C.short}</h1></div></header>${C.id === 'bd2' && typeof B2VIDEO !== 'undefined' ? B2VIDEO.list() : ''}${bioPapers()}`) : PAPERS.route(r, parts.slice(2), mount);
     if (v === 'progress') return viewProgress();
     if (v === 'archive') return viewArchive();
     return viewHome();
