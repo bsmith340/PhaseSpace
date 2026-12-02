@@ -7215,213 +7215,550 @@ topic({
 
 /* ================= 4.8 Nuclear fission and fusion ================= */
 (() => {
-/* ---------- Lab A: fission reactor ---------- */
+// spec tiles: one tile per thing the specification names, nothing extra
+const tiles = items => `<div class="spec-tiles">${items.map(([h, b]) => `<div class="st"><b>${h}</b><p>${b}</p></div>`).join('')}</div>`;
+const NU = 2.5; // average neutrons released per fission of U-235
+
+/* ---------- Lab A: fission reactor (4.8.1, 4.8.2) ---------- */
+const RTERMS = {
+  chain: ['Chain reaction', 'Each fission releases 2–3 neutrons. If, on average, <b>one</b> of them goes on to cause another fission, the reaction is self-sustaining: <b>k = 1</b> (critical).'],
+  critical: ['Critical size', 'The <b>minimum size (mass) of fuel</b> for a self-sustaining chain reaction. Below it, too many neutrons <b>escape through the surface</b> before they can cause fission.'],
+  moderator: ['Moderator', 'Water or graphite. Neutrons <b>collide</b> with its nuclei and <b>slow down</b> to thermal speeds, because slow neutrons are far more likely to cause fission of U-235.'],
+  rods: ['Control rods', 'Boron or cadmium rods that <b>absorb neutrons</b>. Lowering them reduces the number of neutrons, so the fission rate and power fall. Fully in = shut down.'],
+  coolant: ['Cooling system', 'A coolant (e.g. pressurised water or CO₂ gas) is <b>pumped through the core</b> to remove the thermal energy, which is then used to make steam for the turbines.'],
+  shield: ['Reactor shielding', 'A steel pressure vessel inside a thick <b>concrete</b> shield absorbs the escaping <b>neutrons and γ-radiation</b>, protecting workers and the public.'],
+};
+const MISSIONS = [
+  ['crit', 'Hold it <b>critical</b> at 100% power for 4 s', 'chain'],
+  ['scram', '<b>SCRAM</b>: drop every control rod and watch it die', 'rods'],
+  ['small', 'Shrink the core <b>below critical size</b>: rods out, still dies', 'critical'],
+  ['nomod', 'Remove the <b>moderator</b>: the chain reaction stops', 'moderator'],
+  ['hot', 'Stop the <b>coolant pump</b>: the core overheats', 'coolant'],
+  ['dose', 'Remove the <b>shielding</b> while it runs: check the dose outside', 'shield'],
+];
 function mountReactor(P, L) {
-  const S1 = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 450, mobileAspect: 1.0 });
-  const S2 = L.stage(P.stageBox, { aspect: 3.0, minH: 170, maxH: 230, plain: true });
-  let rods = 0.45, size = 1.0, moderator = true, auto = false, run = true;
-  let neutrons = [], fissions = 0, produced = 0, lost = 0, t = 0, powerHist = [], power = 0, shutdown = false;
-  const NROD = 7;
-  function core() { const W = S1.w, H = S1.h; const cw = W * 0.5 * size, ch = H * 0.62 * size; return { x: W * 0.36 - cw / 2, y: H * 0.5 - ch / 2, w: cw, h: ch }; }
-  function seed(n) { const c = core(); for (let i = 0; i < n; i++) { const a = rand(0, TAU); neutrons.push({ x: c.x + rand(0.2, 0.8) * c.w, y: c.y + rand(0.2, 0.8) * c.h, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, fast: true }); } }
-  seed(6);
-  L.loop(dt => {
-    const c = S1.begin(), C = Theme.c, co = core(), W = S1.w, H = S1.h;
-    if (run) {
-      t += dt;
-      if (auto) { const k = lost > 3 ? produced / lost : 1; rods = clamp(rods + (k - 1) * dt * 1.6, 0, 1); }
-      const rodW = co.w / (NROD * 2.2);
-      for (let i = neutrons.length - 1; i >= 0; i--) {
-        const n = neutrons[i];
-        n.x += n.vx * dt; n.y += n.vy * dt;
-        // leakage
-        if (n.x < co.x || n.x > co.x + co.w || n.y < co.y || n.y > co.y + co.h) { neutrons.splice(i, 1); lost++; continue; }
-        // moderator slows
-        if (moderator && n.fast && Math.random() < dt * 2.2) { const s = hyp(n.vx, n.vy) * 0.55; const a = rand(0, TAU); n.vx = Math.cos(a) * s; n.vy = Math.sin(a) * s; if (s < 70) n.fast = false; }
-        // control rods (between fuel rods, inserted from the top)
-        for (let r = 0; r < NROD - 1; r++) {
-          const cx = co.x + co.w * (r + 1) / NROD;
-          if (Math.abs(n.x - cx) < rodW * 0.5 && n.y < co.y + co.h * rods) { if (Math.random() < dt * 30) { neutrons.splice(i, 1); lost++; } break; }
-        }
-        if (!neutrons[i]) continue;
-        // fuel rods
-        for (let r = 0; r < NROD; r++) {
-          const fx = co.x + co.w * (r + 0.5) / NROD;
-          if (Math.abs(n.x - fx) < rodW * 0.6) {
-            const pf = n.fast ? 0.25 : 3.2;
-            if (Math.random() < dt * pf) {
-              neutrons.splice(i, 1); lost++; fissions++;
-              const k = Math.random() < 0.5 ? 2 : 3; produced += k;
-              for (let q = 0; q < k; q++) { const a = rand(0, TAU); neutrons.push({ x: fx, y: n.y, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, fast: true, born: t }); }
-            }
-            break;
-          }
-        }
-      }
-      if (neutrons.length > 900) neutrons.length = 900;
-      if (neutrons.length === 0 && !shutdown) { shutdown = true; }
-      if (neutrons.length > 0) shutdown = false;
-      power += (fissions * 200 * 1.6e-13 * 1e18 / 1e6 - power) * Math.min(1, dt * 2); // MW (scaled)
-      if (t > 0.4) { powerHist.push([t, neutrons.length]); if (powerHist.length > 400) powerHist.shift(); fissions = 0; }
-      if (produced + lost > 600) { produced *= 0.7; lost *= 0.7; }
+  const S = L.stage(P.stageBox, { aspect: 1.15, minH: 360, maxH: 720, mobileAspect: 0.72 });
+  const S2 = L.stage(P.stageBox, { aspect: 4.6, minH: 120, maxH: 160, plain: true });
+  let rods = 0.45, size = 1, mod = true, pump = true, shield = true;
+  let N = 1000, Tc = 320, t = 0, hist = [], alarm = '', alarmT = 0, sel = 'chain', critT = 0, flowPh = 0, rodsV = 0.45;
+  const done = Store.get('rx-m', {});
+  let parts = [], fx = [], escaped = [];
+  const fr = () => {
+    const leak = clamp(0.30 / size, 0, 0.95), pf = mod ? 0.686 : 0.12, rod = 0.37 * rods;
+    const fl = leak, frod = (1 - leak) * rod, ff = (1 - leak) * (1 - rod) * pf;
+    return { fl, frod, ff, fo: Math.max(0, 1 - fl - frod - ff), k: NU * ff };
+  };
+  const CRIT_SIZE = 0.30 / (1 - 1 / (NU * 0.686));
+  function geo() {
+    const W = S.w, H = S.h, narrow = W < 560;
+    const rw = narrow ? W : W * 0.6; // reactor region width
+    const rh = narrow ? H * 0.7 : H;
+    const cx = rw * 0.5, cy = narrow ? rh * 0.56 : H * 0.53;
+    const base = Math.min(rw * 0.52, rh * 0.42);
+    const cw = base * size, ch = base * 1.05 * size;
+    const core = { x: cx - cw / 2, y: cy - ch / 2, w: cw, h: ch };
+    const ves = { x: cx - base * 0.66, y: cy - base * 0.66, w: base * 1.32, h: base * 1.4 };
+    const sh = { x: ves.x - base * 0.14, y: ves.y - base * 0.14, w: ves.w + base * 0.28, h: ves.h + base * 0.28 };
+    return { W, H, narrow, rw, rh, cx, cy, base, core, ves, sh };
+  }
+  const NF = 6;
+  const fuelX = (co, i) => co.x + co.w * (i + 0.5) / NF;
+  const rodX = (co, i) => co.x + co.w * (i + 1) / NF;
+  function spawn(x, y, n) {
+    const f = fr(), g = geo();
+    for (let i = 0; i < n; i++) {
+      const u = Math.random(), fate = u < f.fl ? 'leak' : u < f.fl + f.frod ? 'rod' : u < f.fl + f.frod + f.ff ? 'fis' : 'oth';
+      const a = rand(0, TAU), sp = g.base * 0.9;
+      parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, fast: true, hits: 0, age: 0, fate, life: rand(0.5, 1.6) });
     }
-    // shielding
-    c.fillStyle = alpha(C.ink2, .18); c.fillRect(co.x - 26, co.y - 26, co.w + 52, co.h + 52);
-    c.strokeStyle = C.ink2; c.lineWidth = 1; c.strokeRect(co.x - 26, co.y - 26, co.w + 52, co.h + 52);
-    rich(c, 'concrete shielding', co.x - 24, co.y - 34, { size: 11, color: C.ink2 });
-    // moderator / coolant
-    c.fillStyle = moderator ? alpha(C.blue, .1) : alpha(C.orange, .08); c.fillRect(co.x, co.y, co.w, co.h);
-    c.strokeStyle = C.line2; c.strokeRect(co.x, co.y, co.w, co.h);
-    rich(c, moderator ? 'moderator (water / graphite)' : 'NO moderator', co.x + 6, co.y + co.h - 12, { size: 11, color: moderator ? C.blue : C.red });
-    // coolant arrows
-    for (let i = 0; i < 3; i++) { const y = co.y + co.h * (0.2 + i * 0.3); arrow(c, co.x - 18, y, co.x - 4, y, { color: C.cyan, width: 1.6, head: 6 }); arrow(c, co.x + co.w + 4, y, co.x + co.w + 18, y, { color: C.red, width: 1.6, head: 6 }); }
-    rich(c, 'coolant in', co.x - 22, co.y + co.h * 0.14, { size: 10, color: C.cyan, align: 'right' });
-    rich(c, 'hot coolant out → heat exchanger → steam → turbine', co.x + co.w + 22, co.y + co.h * 0.14, { size: 10.5, color: C.red });
-    // fuel + control rods
-    const rodW = co.w / (NROD * 2.2);
-    for (let r = 0; r < NROD; r++) { const fx = co.x + co.w * (r + 0.5) / NROD; c.fillStyle = alpha(C.green, .5); c.fillRect(fx - rodW * 0.6, co.y, rodW * 1.2, co.h); }
-    for (let r = 0; r < NROD - 1; r++) { const cx = co.x + co.w * (r + 1) / NROD; c.fillStyle = C.ink; c.fillRect(cx - rodW * 0.5, co.y - 22, rodW, 22 + co.h * rods); }
-    rich(c, 'fuel rods (enriched ²³⁵U)', co.x + 6, co.y + 12, { size: 11, color: C.green, w: 600 });
-    rich(c, 'control rods (boron)', co.x + co.w - 6, co.y - 34, { size: 11, color: C.ink, align: 'right', w: 600 });
-    // neutrons
-    for (const n of neutrons) dot(c, n.x, n.y, n.fast ? 3 : 4, n.fast ? C.orange : C.violet);
+  }
+  function fission(x, y, kids) { fx.push({ x, y, r: 0, life: 1, kind: 'f' }); spawn(x, y, kids); }
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => {
+      const g = geo(), co = g.core;
+      if (x > co.x - 10 && x < co.x + co.w + 10 && y > g.ves.y - 34 && y < co.y + co.h * rods + 8) {
+        for (let i = 0; i < NF - 1; i++) if (Math.abs(x - rodX(co, i)) < 14) return 'rods';
+        if (y < co.y) return 'rods';
+      }
+      if (x > co.x && x < co.x + co.w && y > co.y && y < co.y + co.h) { for (let i = 0; i < NF; i++) if (Math.abs(x - fuelX(co, i)) < co.w / NF * 0.22) return 'chain'; return 'moderator'; }
+      if (x > g.ves.x && x < g.ves.x + g.ves.w && y > g.ves.y && y < g.ves.y + g.ves.h) return 'coolant';
+      if (x > g.sh.x && x < g.sh.x + g.sh.w && y > g.sh.y && y < g.sh.y + g.sh.h) return 'shield';
+      if (!g.narrow && x > g.rw) return 'coolant';
+      return null;
+    },
+    down: k => { sel = k; info(); },
+    move: (k, x, y) => { if (k !== 'rods') return; const co = geo().core; rods = clamp((y - co.y) / co.h, 0, 1); rodSl.set(rods); },
+  });
+  L.loop(dt => {
+    t += dt;
+    const f = fr(), k = f.k;
+    // point-kinetics: dN/dt = (k − 1)N/Λ + source
+    N = clamp(N + ((k - 1) * N / 0.25 + 2) * dt, 0, 4000);
+    const Pp = N / 10; // % of full power
+    Tc += 1.5 * (0.3 * Pp - (pump ? 1 : 0.05) * (Tc - 290)) * dt;
+    if (alarmT > 0) alarmT -= dt;
+    const scram = why => { rods = 1; rodSl.set(1); alarm = why; alarmT = 4; };
+    if (Pp > 260) scram('Power excursion: automatic SCRAM');
+    if (Tc > 650) scram('Core overheating: automatic SCRAM');
+    rodsV += (rods - rodsV) * Math.min(1, dt * 12);
+    flowPh += dt * (pump ? 1 : 0);
+    // missions
+    const tick = id => { if (!done[id]) { done[id] = 1; Store.set('rx-m', done); sel = MISSIONS.find(m => m[0] === id)[2]; info(); drawMissions(); } };
+    critT = Math.abs(Pp - 100) < 10 && Math.abs(k - 1) < 0.03 ? critT + dt : 0; if (critT > 4) tick('crit');
+    if (rods > 0.97 && Pp < 5) tick('scram');
+    if (size < CRIT_SIZE && rods < 0.1 && k < 1 && Pp < 30) tick('small');
+    if (!mod && rods < 0.3 && Pp < 30) tick('nomod');
+    if (!pump && Tc > 450) tick('hot');
+    if (!shield && Pp > 20) tick('dose');
+    const g = geo(), co = g.core;
+    // visual neutrons: a sample of the population, each with a fate drawn from the same fractions as k
+    const M = N > 3 ? Math.round(clamp(8 + 26 * Math.log10(1 + N / 15), 0, 120)) : 0;
+    if (parts.length < M && Math.random() < dt * 30) { const i = randi(0, NF - 1); fission(fuelX(co, i), rand(co.y + co.h * 0.1, co.y + co.h * 0.9), Math.random() < 0.5 ? 2 : 3); }
+    const vth = g.base * 0.22, inRod = (x, y) => { if (y > co.y + co.h * rodsV) return false; for (let i = 0; i < NF - 1; i++) if (Math.abs(x - rodX(co, i)) < co.w / NF * 0.12) return true; return false; };
+    const inFuel = (x, y) => { if (y < co.y || y > co.y + co.h) return false; for (let i = 0; i < NF; i++) if (Math.abs(x - fuelX(co, i)) < co.w / NF * 0.17) return true; return false; };
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const n = parts[i]; n.age += dt;
+      n.x += n.vx * dt; n.y += n.vy * dt;
+      if (mod && n.fast && n.age > 0.05 && Math.random() < dt * 9) { // collision with a moderator nucleus
+        n.hits++; const s = n.hits >= 3 ? vth : hyp(n.vx, n.vy) * 0.6, a = rand(0, TAU); n.vx = Math.cos(a) * s; n.vy = Math.sin(a) * s;
+        if (n.hits >= 3) n.fast = false; fx.push({ x: n.x, y: n.y, r: 0, life: 0.35, kind: 'm' });
+      }
+      const out = n.x < co.x || n.x > co.x + co.w || n.y < co.y || n.y > co.y + co.h;
+      if (out) {
+        if (n.fate === 'leak' && n.age > 0.08) { escaped.push({ x: n.x, y: n.y, vx: n.vx, vy: n.vy, life: 2 }); parts.splice(i, 1); continue; }
+        if (n.x < co.x || n.x > co.x + co.w) n.vx = -n.vx; if (n.y < co.y || n.y > co.y + co.h) n.vy = -n.vy;
+        n.x = clamp(n.x, co.x, co.x + co.w); n.y = clamp(n.y, co.y, co.y + co.h);
+      }
+      if (n.fate === 'leak' && n.age > 0.6) { const a = Math.atan2(n.y - g.cy, n.x - g.cx), s = hyp(n.vx, n.vy); n.vx = Math.cos(a) * s; n.vy = Math.sin(a) * s; }
+      if (n.fate === 'rod') {
+        if (inRod(n.x, n.y)) { fx.push({ x: n.x, y: n.y, r: 0, life: 0.5, kind: 'a' }); parts.splice(i, 1); continue; }
+        if (n.age > 2.2) n.fate = 'oth';
+      }
+      if (n.fate === 'fis' && (!n.fast || !mod) && inFuel(n.x, n.y)) { parts.splice(i, 1); fission(n.x, n.y, parts.length < M * 1.15 ? (Math.random() < 0.5 ? 2 : 3) : 1); continue; }
+      if (n.fate === 'fis' && n.age > 4) { parts.splice(i, 1); continue; }
+      if (n.fate === 'oth' && n.age > n.life) { fx.push({ x: n.x, y: n.y, r: 0, life: 0.4, kind: 'o' }); parts.splice(i, 1); continue; }
+    }
+    if (parts.length > 220) parts.splice(0, parts.length - 220);
+    for (const e of fx) { e.life -= dt * 1.6; e.r += dt * 60; } fx = fx.filter(e => e.life > 0);
+    // escaped radiation: stopped by the shield, or out into the world
+    for (const e of escaped) { e.x += e.vx * dt; e.y += e.vy * dt; e.life -= dt; if (shield && (e.x < g.sh.x + 10 || e.x > g.sh.x + g.sh.w - 10 || e.y < g.sh.y + 10 || e.y > g.sh.y + g.sh.h - 10) && e.x > g.sh.x - 4 && e.x < g.sh.x + g.sh.w + 4) { fx.push({ x: e.x, y: e.y, r: 0, life: 0.4, kind: 'a' }); e.life = 0; } }
+    escaped = escaped.filter(e => e.life > 0 && e.x > -10 && e.x < g.W + 10 && e.y > -10 && e.y < g.H + 10);
+    if (t > 0.2) { hist.push([t, Pp]); if (hist.length > 600) hist.shift(); }
+
+    /* ---- draw ---- */
+    const c = S.begin(), C = Theme.c;
+    // concrete shield
+    if (shield) {
+      c.save(); rrect(c, g.sh.x, g.sh.y, g.sh.w, g.sh.h, 14); c.fillStyle = alpha(C.ink2, 0.2); c.fill(); c.clip();
+      c.strokeStyle = alpha(C.ink2, 0.18); c.lineWidth = 1; for (let x = g.sh.x - g.sh.h; x < g.sh.x + g.sh.w; x += 9) { c.beginPath(); c.moveTo(x, g.sh.y + g.sh.h); c.lineTo(x + g.sh.h, g.sh.y); c.stroke(); }
+      c.restore();
+      rich(c, 'concrete shielding', g.sh.x + 8, g.sh.y + 10, { size: 11, color: C.ink2, w: 600 });
+    } else {
+      rrect(c, g.sh.x, g.sh.y, g.sh.w, g.sh.h, 14); c.setLineDash([5, 5]); c.strokeStyle = C.red; c.lineWidth = 1.2; c.stroke(); c.setLineDash([]);
+      rich(c, 'shielding removed', g.sh.x + 8, g.sh.y + 10, { size: 11, color: C.red, w: 700 });
+    }
+    // steel pressure vessel with coolant
+    rrect(c, g.ves.x, g.ves.y, g.ves.w, g.ves.h, 22); c.fillStyle = C.paper; c.fill();
+    c.fillStyle = mod ? alpha(C.blue, 0.13 + 0.12 * clamp((Tc - 290) / 360, 0, 1)) : alpha(C.orange, 0.06); c.fill();
+    c.strokeStyle = C.ink2; c.lineWidth = 3; c.stroke();
+    // coolant circulation dots inside the vessel
+    if (pump) for (let i = 0; i < 14; i++) { const ph = (flowPh * 0.35 + i / 14) % 1; const side = i % 2 ? g.ves.x + 10 : g.ves.x + g.ves.w - 10; dot(c, side, g.ves.y + g.ves.h - 12 - ph * (g.ves.h - 30), 2, alpha(C.cyan, 0.8)); }
+    // core: moderator between fuel rods
+    c.fillStyle = mod ? alpha(C.blue, 0.2) : alpha(C.orange, 0.05); c.fillRect(co.x, co.y, co.w, co.h);
+    c.strokeStyle = alpha(C.ink2, 0.6); c.lineWidth = 1; c.strokeRect(co.x + 0.5, co.y + 0.5, co.w - 1, co.h - 1);
+    const glow = clamp(N / 1500, 0, 1);
+    for (let i = 0; i < NF; i++) { const x = fuelX(co, i), w = co.w / NF * 0.34; c.fillStyle = alpha(C.green, 0.55 + 0.35 * glow); rrect(c, x - w / 2, co.y + 4, w, co.h - 8, w / 2); c.fill(); }
+    // control rods + drive
+    const rodTop = g.ves.y - g.base * 0.16, rw = co.w / NF * 0.22, rodLen = co.y - rodTop + co.h * rodsV;
+    c.fillStyle = alpha(C.ink, 0.85); c.fillRect(co.x, rodTop - 9, co.w, 9);
+    for (let i = 0; i < NF - 1; i++) { const x = rodX(co, i); c.fillStyle = C.ink; c.fillRect(x - rw / 2, rodTop, rw, rodLen); }
+    rich(c, `control rods · ${fix(rods * 100, 0)}% in · drag`, g.cx, rodTop - 20, { size: 11.5, color: C.ink, w: 700, align: 'center', bg: alpha(C.paper, 0.85) });
+    // labels
+    rich(c, 'fuel rods (U-235)', co.x + co.w / NF * 0.5, co.y + co.h + 14, { size: 11, color: C.green, w: 700, bg: alpha(C.paper, 0.8) });
+    rich(c, mod ? 'moderator (water)' : 'no moderator', co.x + co.w, co.y + co.h + (g.narrow ? 32 : 14), { size: 11, color: mod ? C.blue : C.red, w: 700, align: 'right', bg: alpha(C.paper, 0.8) });
+    if (!g.narrow) rich(c, 'pressure vessel + coolant', g.ves.x + 12, g.ves.y + g.ves.h - 10, { size: 10.5, color: C.muted });
+    // neutrons and events
+    for (const e of fx) {
+      if (e.kind === 'f') { c.beginPath(); c.arc(e.x, e.y, 3 + e.r * 0.5, 0, TAU); c.strokeStyle = `rgba(255,190,40,${e.life})`; c.lineWidth = 2; c.stroke(); dot(c, e.x, e.y, 4 * e.life + 1, `rgba(255,210,80,${e.life})`); }
+      else if (e.kind === 'm') dot(c, e.x, e.y, 5 * e.life + 1, alpha(C.cyan, e.life * 0.7));
+      else if (e.kind === 'a') { c.strokeStyle = alpha(C.red, e.life); c.lineWidth = 2; const s = 5; c.beginPath(); c.moveTo(e.x - s, e.y - s); c.lineTo(e.x + s, e.y + s); c.moveTo(e.x + s, e.y - s); c.lineTo(e.x - s, e.y + s); c.stroke(); }
+      else dot(c, e.x, e.y, 3, alpha(C.muted, e.life));
+    }
+    for (const n of parts) dot(c, n.x, n.y, n.fast ? 2.6 : 3.4, n.fast ? C.orange : C.violet);
+    for (const e of escaped) { dot(c, e.x, e.y, 2.6, C.red); }
+    // outside: person + dose
+    const dose = Pp * (shield ? 0.0001 : 40);
+    { const px = g.narrow ? 20 : g.rw - 22, py = g.narrow ? g.rh - 40 : g.H - 46; c.strokeStyle = dose > 1 ? C.red : C.ink2; c.lineWidth = 2; c.beginPath(); c.arc(px, py - 16, 5, 0, TAU); c.moveTo(px, py - 11); c.lineTo(px, py + 4); c.moveTo(px - 7, py - 5); c.lineTo(px + 7, py - 5); c.moveTo(px, py + 4); c.lineTo(px - 6, py + 14); c.moveTo(px, py + 4); c.lineTo(px + 6, py + 14); c.stroke();
+      rich(c, dose > 1 ? `${fix(dose, 0)} mSv/h` : 'safe', px, py + 26, { size: 10.5, color: dose > 1 ? C.red : C.green, w: 700, align: 'center' }); }
+    // coolant loop → steam generator → turbine → generator
+    {
+      const P0 = g.narrow ? { x: 0, y: g.rh, w: g.W, h: g.H - g.rh } : { x: g.rw, y: 0, w: g.W - g.rw, h: g.H };
+      const hotY = g.ves.y + g.ves.h * 0.25, coldY = g.ves.y + g.ves.h * 0.78;
+      const sgx = g.narrow ? g.W * 0.06 : P0.x + P0.w * 0.18, sgw = g.narrow ? g.W * 0.22 : P0.w * 0.2;
+      const sgy = g.narrow ? P0.y + 16 : g.H * 0.22, sgh = g.narrow ? P0.h - 34 : g.H * 0.5;
+      const pipeHot = g.narrow ? [[g.ves.x + g.ves.w, hotY], [g.W - 12, hotY], [g.W - 12, sgy + 10], [sgx + sgw, sgy + 10]] : [[g.ves.x + g.ves.w, hotY], [sgx, hotY], [sgx, sgy + 10]];
+      const pipeCold = g.narrow ? [[sgx + sgw, sgy + sgh - 10], [g.W * 0.45, sgy + sgh - 10], [g.W * 0.45, g.ves.y + g.ves.h]] : [[sgx + sgw, sgy + sgh], [sgx + sgw, g.H * 0.86], [g.ves.x + g.ves.w * 0.5, g.H * 0.86], [g.ves.x + g.ves.w * 0.5, g.ves.y + g.ves.h]];
+      const hotCol = Tc > 450 ? C.red : C.orange;
+      line(c, pipeHot, { color: hotCol, width: 6 }); line(c, pipeCold, { color: C.cyan, width: 6 });
+      if (pump) { flowDots(c, pipeHot, flowPh * 0.6, 10, '#fff', 1.8); flowDots(c, pipeCold, flowPh * 0.6, 10, '#fff', 1.8); }
+      // pump on the cold leg
+      const pm = pipeCold[1]; c.beginPath(); c.arc(pm[0], pm[1], 11, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = pump ? C.cyan : C.red; c.lineWidth = 2.4; c.stroke();
+      for (let i = 0; i < 3; i++) { const a = flowPh * 8 + i * TAU / 3; line(c, [[pm[0], pm[1]], [pm[0] + Math.cos(a) * 8, pm[1] + Math.sin(a) * 8]], { color: pump ? C.cyan : C.red, width: 2 }); }
+      rich(c, pump ? 'pump' : 'pump OFF', pm[0], pm[1] + 20, { size: 10.5, color: pump ? C.muted : C.red, w: 700, align: 'center' });
+      rrect(c, sgx, sgy, sgw, sgh, 10); c.fillStyle = alpha(C.cyan, 0.12); c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 1.6; c.stroke();
+      rich(c, 'steam', sgx + sgw / 2, sgy + sgh / 2 - 8, { size: 11, color: C.ink2, w: 700, align: 'center' });
+      rich(c, 'generator', sgx + sgw / 2, sgy + sgh / 2 + 8, { size: 10.5, color: C.ink2, align: 'center' });
+      const elec = pump ? Pp * 10 : 0;
+      if (!g.narrow) {
+        const tx = sgx + sgw + P0.w * 0.12, ty = sgy + sgh * 0.15, tw = P0.w * 0.26, th = sgh * 0.5;
+        line(c, [[sgx + sgw, sgy + 12], [tx, sgy + 12], [tx, ty + th / 2]], { color: alpha(C.muted, 0.7), width: 4 });
+        c.beginPath(); c.moveTo(tx, ty + th * 0.25); c.lineTo(tx + tw, ty); c.lineTo(tx + tw, ty + th); c.lineTo(tx, ty + th * 0.75); c.closePath(); c.fillStyle = alpha(C.ink2, 0.15); c.fill(); c.strokeStyle = C.ink2; c.stroke();
+        rich(c, 'turbine', tx + tw / 2, ty + th / 2, { size: 11, color: C.ink2, w: 700, align: 'center' });
+        rich(c, `${fix(elec, 0)} MW electrical`, tx + tw / 2, ty + th + 18, { size: 12, mono: true, color: elec > 0 ? C.green : C.muted, w: 700, align: 'center' });
+        rich(c, `core ${fix(Tc, 0)} °C`, sgx + sgw / 2, sgy - 16, { size: 12, mono: true, color: Tc > 450 ? C.red : C.ink, w: 700, align: 'center' });
+      } else {
+        rich(c, `${fix(elec, 0)} MW electrical`, g.W - 26, P0.y + P0.h / 2 - 4, { size: 11.5, mono: true, color: elec > 0 ? C.green : C.muted, w: 700, align: 'right' }); rich(c, `core ${fix(Tc, 0)} °C`, g.W - 26, P0.y + P0.h / 2 + 14, { size: 11.5, mono: true, color: Tc > 450 ? C.red : C.ink, w: 700, align: 'right' });
+      }
+    }
     // key
-    rich(c, '● fast neutron', W - 14, H - 34, { size: 11, color: C.orange, align: 'right' });
-    rich(c, '● slow (thermal) neutron — these cause fission', W - 14, H - 18, { size: 11, color: C.violet, align: 'right' });
-    // graph
-    S2.begin(); const pl = new Plot(S2, { xmin: Math.max(0, t - 30), xmax: Math.max(30, t), ymin: 0, ymax: Math.max(40, ...powerHist.map(p => p[1])) * 1.2, xlabel: 'time / s', ylabel: 'neutron population', pad: { l: 58, r: 14, t: 14, b: 34 } });
-    pl.axes(); pl.curve(powerHist, { color: C.violet, width: 2 });
-    const k = lost > 3 ? produced / lost : 1;
-    const state = neutrons.length === 0 ? ['shut down', C.muted] : k > 1.04 ? ['SUPERCRITICAL — power rising', C.red] : k < 0.96 ? ['subcritical — dying away', C.blue] : ['critical — steady output', C.green];
-    ro.set('n', String(neutrons.length)); ro.set('k', fix(k, 2)); ro.set('st', `<span style="color:${state[1]}">${state[0]}</span>`);
-    ro.set('p', `${fix(power, 0)} MW`); ro.set('rods', `${fix(rods * 100, 0)}% inserted`);
-  }, [S1, S2]);
-  const g = Group(P.side, 'Reactor controls');
-  const sr = Slider(g, { id: 'rx-r', label: 'Control rod insertion', min: 0, max: 1, step: 0.01, value: rods, fmt: v => fix(v * 100, 0) + '%', oninput: v => { rods = v; auto = false; } });
-  Slider(g, { id: 'rx-s', label: 'Core size', min: 0.5, max: 1.3, step: 0.05, value: size, fmt: v => fix(v, 2) + '×', oninput: v => size = v });
-  Switch(g, { label: 'Moderator present', value: moderator, onchange: v => moderator = v });
-  Switch(g, { label: 'Automatic control (hold k = 1)', value: auto, onchange: v => auto = v });
-  const b = Btns(g); Btn(b, 'Inject neutrons', () => seed(8), 'pri'); Btn(b, 'SCRAM (rods in)', () => { rods = 1; sr.set(1); auto = false; }); Btn(b, 'Restart', () => { neutrons = []; produced = lost = 0; powerHist = []; seed(6); });
-  const ro = Readout(Group(P.side, 'Core'), [['st', 'State', 'hl'], ['k', 'Multiplication factor <i>k</i>'], ['n', 'Neutrons in core'], ['p', 'Thermal power (scaled)'], ['rods', 'Control rods']]);
-  Note(P.side, 'Try it: pull the rods out and the population runs away (supercritical). Push them in and it dies. Shrink the core below the <b>critical size</b> and it dies whatever you do, because too many neutrons escape through the surface.');
-  Note(P.side, 'Switch the <b>moderator</b> off: fast neutrons rarely cause fission in ²³⁵U, so the chain reaction stops.');
-  Card(P.below, 'Reactor components (4.8.1)', `<div class="tbl-wrap"><table class="tbl"><tr><th>Term</th><th>What it means</th></tr>
-    <tr><td>Chain reaction</td><td style="white-space:normal">Each fission releases 2–3 neutrons, which go on to cause further fissions. Self-sustaining when on average exactly one neutron from each fission causes the next (k = 1).</td></tr>
-    <tr><td>Critical size</td><td style="white-space:normal">The minimum size of the core needed for a chain reaction: below it, too large a fraction of neutrons escape from the surface before causing fission.</td></tr>
-    <tr><td>Moderator</td><td style="white-space:normal">Water or graphite. Neutrons collide with its light nuclei and slow down to thermal speeds, because slow neutrons are far more likely to cause fission in ²³⁵U.</td></tr>
-    <tr><td>Control rods</td><td style="white-space:normal">Boron or cadmium. They <b>absorb</b> neutrons; pushing them in reduces the number available, so the rate of fission falls and the output is controlled.</td></tr>
-    <tr><td>Cooling system</td><td style="white-space:normal">A coolant (water, CO₂ or liquid sodium) carries thermal energy from the core to a heat exchanger, producing steam to drive a turbine and generator.</td></tr>
-    <tr><td>Shielding</td><td style="white-space:normal">Thick concrete and steel around the core absorb the neutrons and gamma radiation that escape, protecting the operators.</td></tr></table></div>`);
-  Card(P.below, 'Nuclear power: the arguments (4.8.2)', `<div class="split-lists" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px">
-    <div><h3 style="font-size:12px">For</h3>${list(['Very high energy density: 1 kg of ²³⁵U ≈ 2–3 million kg of coal.', 'No CO₂ or other greenhouse gases from generation, so it helps with climate targets.', 'Reliable base-load output, unlike wind and solar which depend on the weather.', 'Fuel reserves are large and come from politically stable countries; it reduces dependence on imported gas.'])}</div>
-    <div><h3 style="font-size:12px">Against</h3>${list(['High-level radioactive waste stays dangerous for thousands of years and needs deep geological storage.', 'Very high build cost and long construction times, plus expensive decommissioning at the end of life.', 'Accident risk: Chernobyl and Fukushima made large areas uninhabitable.', 'Security: fissile material and reactor technology can be diverted towards weapons, so plants need international safeguards (IAEA).', 'Thermal pollution of rivers and coastal water from cooling, and mining impacts from uranium extraction.'])}</div></div>
-    <p class="muted" style="margin-top:10px;font-size:13px">In the exam, name the <b>category</b> (social, environmental, security, economic) and give a specific point for each — not just “it’s dangerous”.</p>`);
+    { const kx = 12, ky = g.narrow ? 14 : g.H - 14; rich(c, '● fast neutron   ● slow neutron   ○ fission   × absorbed', kx, ky, { size: 10.5, color: C.muted }); }
+    if (alarmT > 0) rich(c, '⚠ ' + alarm, g.narrow ? g.W / 2 : g.rw / 2, 16 + (g.narrow ? 14 : 0), { size: 13, color: '#fff', w: 700, align: 'center', bg: C.red });
+
+    // power trace
+    S2.begin(); const pl = new Plot(S2, { xmin: Math.max(0, t - 30), xmax: Math.max(30, t), ymin: 0, ymax: Math.max(150, ...hist.map(p => p[1])) * 1.1, xlabel: 'time / s', ylabel: 'power / %', pad: { l: 50, r: 14, t: 10, b: 30 } });
+    pl.axes(); pl.hline(100, { color: C.green }); pl.curve(hist, { color: C.violet, width: 2 });
+    const state = Pp < 1 ? ['shut down', C.muted] : k > 1.02 ? ['supercritical: power rising', C.red] : k < 0.98 ? ['subcritical: dying away', C.blue] : ['critical: steady power', C.green];
+    ro.set('st', `<span style="color:${state[1]}">${state[0]}</span>`); ro.set('k', fix(k, 3)); ro.set('p', `${fix(Pp, 0)}% · ${fix(N * 3, 0)} MW thermal`);
+    ro.set('T', `${fix(Tc, 0)} °C`); ro.set('d', dose > 1 ? `<span style="color:${C.red}">${fix(dose, 0)} mSv/h</span>` : `${fix(dose * 1000, 1)} µSv/h`);
+    fbar([['escape through surface', f.fl, C.red], ['absorbed by control rods', f.frod, C.ink], ['other absorption (U-238)', f.fo, C.muted], ['cause fission', f.ff, C.green]], k);
+  }, [S, S2]);
+
+  const g1 = Group(P.side, 'Controls');
+  const rodSl = Slider(g1, { id: 'rx-r', label: 'Control rods inserted', min: 0, max: 1, step: 0.01, value: rods, fmt: v => fix(v * 100, 0) + '%', oninput: v => { rods = v; sel = 'rods'; info(); } });
+  Slider(g1, { id: 'rx-s', label: 'Core size', min: 0.55, max: 1.25, step: 0.01, value: size, fmt: v => fix(v, 2) + '×' + (v < CRIT_SIZE ? ' (below critical)' : ''), oninput: v => { size = v; sel = 'critical'; info(); } });
+  Switch(g1, { label: 'Moderator', value: mod, onchange: v => { mod = v; sel = 'moderator'; info(); } });
+  Switch(g1, { label: 'Coolant pump', value: pump, onchange: v => { pump = v; sel = 'coolant'; info(); } });
+  Switch(g1, { label: 'Shielding', value: shield, onchange: v => { shield = v; sel = 'shield'; info(); } });
+  const b = Btns(g1); Btn(b, 'SCRAM', () => { rods = 1; rodSl.set(1); sel = 'rods'; info(); }, 'pri'); Btn(b, 'Reset', () => { rods = 0.45; rodSl.set(0.45); N = 1000; Tc = 320; });
+  const ro = Readout(Group(P.side, 'Core'), [['st', 'State', 'hl'], ['k', 'Multiplication factor <i>k</i>'], ['p', 'Power'], ['T', 'Core temperature'], ['d', 'Dose outside']]);
+  const gf = Group(P.side, 'Where each neutron goes');
+  const fb = el('div', { class: 'fbar' }), fl = el('div', { class: 'fbar-key' }), fk = el('div', { class: 'key' }); gf.append(fb, fl, fk);
+  let fbLast = '';
+  function fbar(segs, k) {
+    const sig = segs.map(s => s[1].toFixed(3)).join(); if (sig === fbLast) return; fbLast = sig;
+    fb.innerHTML = segs.map(([n, v, col]) => `<i style="width:${(v * 100).toFixed(1)}%;background:${col}" title="${n}"></i>`).join('');
+    fl.innerHTML = segs.map(([n, v, col]) => `<span><i style="background:${col}"></i>${n} <b>${fix(v * 100, 0)}%</b></span>`).join('');
+    fk.innerHTML = `<i>k</i> = 2.5 neutrons per fission × ${fix(segs[3][1], 3)} = <b>${fix(k, 2)}</b>`;
+  }
+  const ml = el('div', { class: 'missions two' }); P.stageBox.append(el('div', { class: 'stage-missions' }, el('div', { class: 'gh' }, 'Missions: do each one to learn the term'), ml));
+  function drawMissions() { ml.innerHTML = MISSIONS.map(([id, txt]) => `<div class="msn${done[id] ? ' ok' : ''}"><i>${done[id] ? '✓' : ''}</i><span>${txt}</span></div>`).join(''); }
+  drawMissions();
+  const infoBox = el('div', { class: 'key' }); Group(P.side, 'Tap the reactor').append(infoBox);
+  function info() { const [h, b] = RTERMS[sel]; infoBox.innerHTML = `<b>${h}</b><br>${b}`; }
+  info();
+
+  Card(P.below, '4.8.1 · The fission reactor: the six terms', tiles(Object.values(RTERMS)) + `<p class="key" style="margin-top:10px">Fission: ${T('^{235}_{92}\\text{U} + ^{1}_{0}n \\to ^{141}_{56}\\text{Ba} + ^{92}_{36}\\text{Kr} + 3\\,^{1}_{0}n')} releases about <b>200 MeV</b>. The 3 neutrons are what make a chain reaction possible.</p>`, 'wide');
+  Card(P.below, '4.8.2 · Nuclear power and a future energy crisis', `<div class="issues">${[
+    ['Social', ['Reliable 24/7 supply and skilled jobs'], ['Public fear after accidents (Chernobyl, Fukushima); nobody wants waste stored near them']],
+    ['Environmental', ['No CO₂ while generating: cuts fossil-fuel burning and climate change'], ['Radioactive waste stays dangerous for thousands of years; contamination if there is an accident']],
+    ['Security', ['Energy security: less reliance on imported oil and gas'], ['Fuel or waste could be stolen to make weapons; power stations are terrorist targets']],
+    ['Economic', ['Huge energy from a small mass of cheap fuel'], ['Very expensive and slow to build and to decommission']],
+  ].map(([h, pro, con]) => `<div class="iss"><b>${h}</b>${pro.map(x => `<p class="pro">+ ${x}</p>`).join('')}${con.map(x => `<p class="con">− ${x}</p>`).join('')}</div>`).join('')}</div><p class="key" style="margin-top:10px">Exam: give a specific point <b>for each category the question names</b>, with a reason. “It’s dangerous” scores nothing.</p>`, 'wide');
   Drill(P.below, { title: 'Reactor drill', cls: 'wide', gens: [
-    () => ({ q: 'What is the purpose of the moderator?', options: ['To slow neutrons so they are more likely to cause fission', 'To absorb neutrons and control the reaction', 'To carry heat away from the core', 'To stop gamma radiation escaping'], correct: 0, why: 'Thermal (slow) neutrons are far more likely to be captured by ²³⁵U and cause fission.' }),
-    () => ({ q: 'The control rods are pushed further into the core. What happens?', options: ['More neutrons are absorbed, so the fission rate falls', 'More neutrons are produced, so the power rises', 'The neutrons are slowed down more', 'The coolant flow increases'], correct: 0, why: 'Control rods absorb neutrons; the multiplication factor k drops below 1 and the reaction slows.' }),
-    () => { const E = 200 * 1.6e-13, P = randi(200, 1600) * 1e6; return { q: `A reactor produces <b>${P / 1e6} MW</b> of thermal power. If each fission releases <b>200 MeV</b>, how many fissions happen per second?`, a: P / E, unit: 's⁻¹', tol: 0.02, steps: [`200 MeV = 200 × 1.6×10⁻¹³ = ${sci(E, 3)} J`, `rate = P/E = ${sci(P, 3)} / ${sci(E, 3)} = ${sci(P / E, 3)} per second`] }; },
+    () => ({ q: 'What is the purpose of the moderator?', options: ['To slow neutrons down so they are more likely to cause fission', 'To absorb neutrons and control the power', 'To remove thermal energy from the core', 'To absorb γ-radiation'], correct: 0, why: 'Slow (thermal) neutrons are far more likely to cause fission of U-235.' }),
+    () => ({ q: 'The control rods are lowered further into the core. What happens?', options: ['More neutrons are absorbed, so the rate of fission falls', 'More neutrons are slowed down, so the power rises', 'The core gets hotter', 'The neutrons escape through the surface'], correct: 0, why: 'Control rods absorb neutrons: fewer are left to cause fission, so k falls below 1.' }),
+    () => ({ q: 'What is meant by the critical size?', options: ['The minimum size of fuel for a self-sustaining chain reaction', 'The size at which the reactor explodes', 'The maximum mass of fuel allowed in a reactor', 'The size of a U-235 nucleus'], correct: 0, why: 'Below it, too many neutrons escape through the surface before causing fission.' }),
+    () => ({ q: 'A chain reaction is steady (critical) when, on average…', options: ['one neutron from each fission causes another fission', 'every neutron causes a fission', 'three neutrons from each fission cause fission', 'no neutrons escape'], correct: 0, why: 'k = 1: each fission leads to exactly one more.' }),
+    () => ({ q: 'What is the job of the cooling system?', options: ['To remove thermal energy from the core, to make steam for the turbines', 'To slow the neutrons down', 'To absorb neutrons', 'To stop radiation escaping'], correct: 0, why: 'The coolant carries the heat away; it also stops the core overheating.' }),
+    () => ({ q: 'Why is the reactor surrounded by thick concrete?', options: ['To absorb neutrons and γ-radiation that escape from the core', 'To slow the neutrons down', 'To keep the coolant hot', 'To hold the control rods'], correct: 0, why: 'The shielding protects the workers and the public.' }),
+    () => { const it = pick([['Waste remains radioactive for thousands of years', 'Environmental'], ['Plutonium could be stolen to make weapons', 'Security'], ['Very high cost to build and decommission', 'Economic'], ['Local people fear living near a power station', 'Social'], ['Less reliance on imported gas', 'Security'], ['No CO₂ produced while generating', 'Environmental']]); return { q: `Which category of issue is this? <b>“${it[0]}”</b>`, options: ['Social', 'Environmental', 'Security', 'Economic'], correct: ['Social', 'Environmental', 'Security', 'Economic'].indexOf(it[1]), why: `It is a${it[1] === 'Economic' || it[1] === 'Environmental' ? 'n' : ''} ${it[1].toLowerCase()} issue.` }; },
+    () => { const E = 200 * 1.6e-13, Pw = randi(4, 30) * 100e6; return { q: `A reactor produces <b>${Pw / 1e6} MW</b> of thermal power. Each fission releases <b>200 MeV</b>. How many fissions happen per second?`, a: Pw / E, unit: 's⁻¹', tol: 0.02, steps: [`200 MeV = 200 × 1.6×10⁻¹³ = ${sci(E, 3)} J`, `fissions per second = P/E = ${sci(Pw, 3)} / ${sci(E, 3)} = ${sci(Pw / E, 3)}`] }; },
   ] });
 }
 
-/* ---------- Lab B: fusion / ITER ---------- */
+/* ---------- Lab B: the ITER tokamak (4.8.3) ---------- */
 const PARTS = {
-  plasma: ['Plasma', 'The fuel at over 100 million K: deuterium and tritium are fully ionised, so it is a gas of bare nuclei and free electrons. Being charged is what lets magnetic fields hold it.'],
-  vessel: ['Vacuum vessel', 'The doughnut-shaped steel chamber that holds the plasma. It is pumped to a very low pressure so that air molecules cannot cool or contaminate the fuel.'],
-  blanket: ['Blanket', 'Lines the inside of the vessel. It absorbs the 14 MeV neutrons, turning their kinetic energy into heat (which would raise steam in a power station), shields the magnets, and contains lithium to <b>breed tritium</b>: n + ⁶Li → ⁴He + ³H.'],
-  coil: ['Magnetic field coils', 'Superconducting coils produce the toroidal field; a current in the plasma and the poloidal coils twist it into a helix. The combined field keeps the charged particles spiralling around field lines and away from the walls.'],
-  divertor: ['Divertor', 'At the bottom of the vessel: it extracts helium “ash” and impurities and handles the largest heat loads.'],
-  solenoid: ['Central solenoid', 'A changing current here induces the plasma current: this both heats the plasma (ohmic heating) and creates part of the confining field.'],
+  plasma: ['Plasma', 'D–T fuel at about <b>150 million K</b>. Every atom is ionised: a gas of bare nuclei and free electrons. Being charged is what lets a magnetic field hold it.'],
+  vessel: ['Vacuum vessel', 'The doughnut-shaped (torus) steel chamber. It is pumped to a <b>vacuum</b> first, so air cannot cool or contaminate the plasma.'],
+  blanket: ['Blanket', 'Lines the inside of the vessel. It <b>absorbs the neutrons</b> (their kinetic energy becomes heat, used to make steam), shields the coils, and its lithium <b>breeds tritium</b>.'],
+  coils: ['Magnetic confinement', 'Superconducting coils make a <b>toroidal</b> field; a current in the plasma adds a poloidal field. The charged particles spiral along the twisted field lines and are kept <b>away from the walls</b>.'],
+  ohmic: ['Heating 1 · Ohmic', 'A large <b>current is driven through the plasma</b> (induced by the central solenoid). Its resistance heats it, but resistance falls as it gets hotter, so this stalls at about 20–30 million K.'],
+  nbi: ['Heating 2 · Neutral beam injection', '<b>High-energy neutral atoms</b> are fired in. Being neutral, they cross the magnetic field, then collide with the plasma particles and share their kinetic energy.'],
+  rf: ['Heating 3 · Radio-frequency', '<b>Electromagnetic waves</b> at the plasma particles’ resonant frequency are beamed in and absorbed, like a microwave oven.'],
 };
-function mountFusion(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.55, minH: 380, maxH: 540, mobileAspect: 0.9 });
-  let ohmic = true, nbi = false, rf = false, B = 0.8, T = 5, sel = 'plasma', t = 0, events = [], power = 0;
-  const geo = () => { const W = S.w, H = S.h; const narrow = W <= 620; const cx = W * (narrow ? 0.5 : 0.4), cy = H * (narrow ? 0.34 : 0.48), R = Math.min(W * (narrow ? 0.34 : 0.3), H * (narrow ? 0.26 : 0.36)); return { cx, cy, R, W, H, narrow }; };
-  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(), d = hyp(x - g.cx, y - g.cy); if (d < g.R * 0.55) return 'plasma'; if (d < g.R * 0.78) return 'blanket'; if (d < g.R * 1.0) return 'vessel'; if (y > g.cy + g.R * 0.75 && Math.abs(x - g.cx) < g.R * 0.4) return 'divertor'; if (d < g.R * 1.35) return 'coil'; if (Math.abs(x - (g.cx - g.R * 1.9)) < 30) return 'solenoid'; return null; }, down: k => { sel = k; info(); } });
+const STEPS = [['vac', 'Vacuum vessel pumped down'], ['mag', 'Magnetic field on'], ['plasma', 'Fuel in: plasma formed'], ['hot', 'Reached 150 million K'], ['fuse', 'D–T fusion: Q > 1']];
+function mountITER(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 1.12, minH: 380, maxH: 700, mobileAspect: 0.86 });
+  let yaw = 0.35, yawV = 0, pitch = 0.5, drag = null;
+  let vac = false, pres = 1e5, Bf = 0, fuel = false, ohm = false, nbi = false, rf = false;
+  let Tk = 0, blT = 25, sel = 'plasma', t = 0, msg = '', msgT = 0, wallHits = 0, Pfus = 0, Pheat = 0;
+  const got = {};
+  let parts = [], fev = [], neus = [], beam = [];
+  const A = 0.36, K = 1.7, DL = 0.33, R0 = 1.0, CUT0 = 3.15, CUT1 = 4.75;
+  const sec = (s, th, dl = DL) => [R0 + s * A * Math.cos(th + dl * Math.sin(th)), K * s * A * Math.sin(th)];
+  const plasmaOn = () => fuel && Tk > 0.02;
+  for (let i = 0; i < 90; i++) parts.push({ ph: rand(0, TAU), th: rand(0, TAU), r: rand(0.1, 0.85), sp: rand(0.5, 1), d: i % 2 });
+  let scale = 1, ox = 0, oy = 0;
+  const cy_ = Math.cos, sy_ = Math.sin;
+  function proj(R, Z, ph) {
+    let x = R * cy_(ph), z = R * sy_(ph), y = Z;
+    const cyw = cy_(yaw), syw = sy_(yaw); const x1 = x * cyw - z * syw, z1 = x * syw + z * cyw;
+    const cp = cy_(pitch), sp = sy_(pitch); const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+    const f = 5.5 / (5.5 + z2); return [ox + x1 * scale * f, oy - y2 * scale * f, z2];
+  }
+  const inCut = ph => { ph = ((ph % TAU) + TAU) % TAU; return ph > CUT0 && ph < CUT1; };
+  let pills = [];
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { for (const p of pills) if (x > p.x - 4 && x < p.x + p.w + 4 && y > p.y - 4 && y < p.y + p.h + 4) return 'pill:' + p.k; return 'rot'; },
+    down: (k, x, y) => { if (k.startsWith('pill:')) { sel = k.slice(5); info(); return; } drag = { x, y, yaw, pitch, hist: [[x, performance.now()]] }; yawV = 0; },
+    move: (k, x, y) => { if (k !== 'rot' || !drag) return; yaw = drag.yaw + (x - drag.x) * 0.008; pitch = clamp(drag.pitch - (y - drag.y) * 0.004, 0.12, 0.9); drag.hist.push([x, performance.now()]); if (drag.hist.length > 6) drag.hist.shift(); },
+    up: k => { if (k === 'rot' && drag) { const h = drag.hist, a = h[0], b = h[h.length - 1]; const dtm = (b[1] - a[1]) / 1000; yawV = dtm > 0 ? clamp((b[0] - a[0]) * 0.008 / dtm, -3, 3) : 0; drag = null; } },
+  });
+  const say = (m, d = 3.5) => { msg = m; msgT = d; };
   L.loop(dt => {
     t += dt;
-    const heat = (ohmic ? 12 : 0) + (nbi ? 55 : 0) + (rf ? 45 : 0);
-    const conf = clamp(B, 0, 1);
-    const loss = T * (0.25 + (1 - conf) * 2.2);
-    T = clamp(T + (heat - loss) * dt * 0.35, 0.5, 260);
-    const fusing = T > 100 && conf > 0.45;
-    power = fusing ? (T - 100) * conf * 6 : 0;
-    if (fusing && Math.random() < dt * 14) { const a = rand(0, TAU); events.push({ a, r: 0, life: 1 }); }
-    for (const e of events) { e.r += dt * 240; e.life -= dt * 1.2; }
-    events = events.filter(e => e.life > 0);
-    const c = S.begin(), C = Theme.c, g = geo();
-    // coils
-    for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + 0.05; const x = g.cx + Math.cos(a) * g.R * 1.18, y = g.cy + Math.sin(a) * g.R * 1.18; c.beginPath(); c.arc(x, y, g.R * 0.14, 0, TAU); c.strokeStyle = alpha(C.blue, 0.35 + conf * 0.6); c.lineWidth = 3; c.stroke(); }
-    // vessel + blanket
-    c.beginPath(); c.arc(g.cx, g.cy, g.R, 0, TAU); c.fillStyle = alpha(C.ink2, .12); c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 2.5; c.stroke();
-    c.beginPath(); c.arc(g.cx, g.cy, g.R * 0.78, 0, TAU); c.fillStyle = alpha(C.orange, .18); c.fill(); c.strokeStyle = alpha(C.orange, .8); c.lineWidth = 2; c.stroke();
+    if (!drag) { yaw += yawV * dt; yawV *= Math.exp(-dt * 1.6); }
+    // vacuum
+    pres = vac ? Math.max(1e-4, pres * Math.exp(-dt * 6)) : Math.min(1e5, pres * Math.exp(dt * 4) + 1);
+    if (!vac && fuel) { fuel = false; Tk = 0; say('Air leaked in: the plasma is lost. Keep the vacuum pump on.'); }
+    // heating and losses (MW, temperatures in millions of K)
+    const conf = smooth(0.45, 0.9, Bf);
+    const on = plasmaOn() || (fuel && ohm);
+    const Poh = ohm && fuel ? 20 / (1 + Math.pow(Tk / 25, 1.5)) : 0, Pnb = nbi && fuel ? 33 : 0, Prf = rf && fuel ? 20 : 0;
+    Pheat = Poh + Pnb + Prf;
+    Pfus = plasmaOn() ? 500 * Math.pow(clamp((Tk - 50) / 100, 0, 1.4), 2) * conf : 0;
+    const loss = 1.05 * Tk * (0.5 + 0.5 * Math.pow(Tk / 150, 2)) * (1 + 14 * (1 - conf));
+    if (on) Tk = Math.max(0, Tk + (Pheat + 0.2 * Pfus - loss) * dt * 1.1); else Tk = Math.max(0, Tk - Tk * dt * 3);
+    if (plasmaOn() && conf < 0.15 && Tk > 5) { if (msgT <= 0) say('No magnetic confinement: the plasma touches the wall and cools instantly.'); }
+    blT += ((25 + Pfus * 0.6) - blT) * dt * 0.4;
+    if (vac && pres < 0.01) got.vac = 1; if (Bf > 0.85) got.mag = 1; if (plasmaOn()) got.plasma = 1; if (Tk > 140) got.hot = 1; if (Pheat > 0 && Pfus / Pheat > 1) got.fuse = 1;
+    if (msgT > 0) msgT -= dt;
+    // particles: helical motion along field lines; without a field they drift to the wall
+    for (const p of parts) {
+      const v = 0.6 + Tk / 100;
+      p.ph += dt * v * p.sp * (p.d ? 1 : -1) * 0.9; p.th += dt * v * 2.4 * p.sp;
+      p.r += dt * ((1 - conf) * 0.6 - 0.02) * (plasmaOn() ? 1 : 0); p.r = Math.max(0.08, p.r);
+      if (p.r > 1.22) { wallHits++; fev.push({ R: sec(1.22, p.th)[0], Z: sec(1.22, p.th)[1], ph: p.ph, life: 0.6, k: 'w' }); p.r = rand(0.1, 0.6); }
+    }
+    if (Pfus > 0 && Math.random() < dt * (2 + Pfus / 25)) {
+      const p = pick(parts), [R, Z] = sec(p.r, p.th); fev.push({ R, Z, ph: p.ph, life: 0.7, k: 'f' });
+      const a = rand(0, TAU); neus.push({ R, Z, ph: p.ph, vR: Math.cos(a) * 1.2, vZ: Math.sin(a) * 1.2, life: 1.2 });
+    }
+    for (const e of fev) e.life -= dt * 1.4; fev = fev.filter(e => e.life > 0);
+    for (const n of neus) {
+      n.R += n.vR * dt; n.Z += n.vZ * dt; n.life -= dt;
+      // stopped in the blanket
+      const dR = n.R - R0, rr = Math.sqrt(dR * dR + (n.Z / K) * (n.Z / K)) / A;
+      if (rr > 1.25) { fev.push({ R: n.R, Z: n.Z, ph: n.ph, life: 0.5, k: 'b' }); n.life = 0; }
+    }
+    neus = neus.filter(n => n.life > 0);
+    if (nbi && fuel && Math.random() < dt * 30) beam.push({ s: 0 }); for (const b of beam) b.s += dt * 1.6; beam = beam.filter(b => b.s < 1);
+
+    /* ---- draw ---- */
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    scale = Math.min(W * (narrow ? 0.86 : 0.84) / 3.6, H * 0.84 / 2.5); ox = W * (narrow ? 0.45 : 0.45); oy = H * 0.52;
+    const items = [];
+    const nP = 44, nT = 22;
+    const grid = (s, dl) => { const g = []; for (let i = 0; i <= nP; i++) { const ph = i / nP * TAU, row = []; for (let j = 0; j <= nT; j++) { const [R, Z] = sec(s, j / nT * TAU, dl); row.push(proj(R, Z, ph)); } g.push(row); } return g; };
+    const shade = (p0, p1, p2) => { const ax = p1[0] - p0[0], ay = p1[1] - p0[1], bx = p2[0] - p0[0], by = p2[1] - p0[1]; return ax * by - ay * bx; };
+    const dark = Theme.isDark();
+    // vessel outer surface (front faces = steel, back faces seen through the cut = blanket modules)
+    const vg = grid(1.42);
+    const blHot = clamp((blT - 25) / 300, 0, 1);
+    for (let i = 0; i < nP; i++) {
+      const phm = (i + 0.5) / nP * TAU; if (inCut(phm)) continue;
+      for (let j = 0; j < nT; j++) {
+        const a = vg[i][j], b = vg[i + 1][j], cc = vg[i + 1][j + 1], d = vg[i][j + 1];
+        const z = (a[2] + b[2] + cc[2] + d[2]) / 4, cr = shade(a, b, d), front = cr < 0;
+        const thm = (j + 0.5) / nT * TAU, lit = 0.55 + 0.45 * Math.max(0, Math.cos(thm - 2.2));
+        items.push({ z, f: () => {
+          c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(cc[0], cc[1]); c.lineTo(d[0], d[1]); c.closePath();
+          if (front) { const v = Math.round((dark ? 70 : 150) + lit * (dark ? 60 : 80)); c.fillStyle = `rgb(${v},${v + 4},${v + 10})`; }
+          else { const v = 0.6 + 0.4 * lit; c.fillStyle = `rgb(${Math.round((120 + 120 * blHot) * v)},${Math.round((100 + 40 * blHot) * v)},${Math.round(80 * v)})`; }
+          c.fill(); c.strokeStyle = front ? 'rgba(0,0,0,0.08)' : 'rgba(0,0,0,0.25)'; c.lineWidth = 0.6; c.stroke();
+        } });
+      }
+    }
+    // the two cut faces: vessel wall then blanket, in section
+    for (const ph of [CUT0, CUT1]) {
+      const ring = (s1, s2, col) => { const o = [], inn = []; for (let j = 0; j <= 48; j++) { const th = j / 48 * TAU; const [R1, Z1] = sec(s1, th), [R2, Z2] = sec(s2, th); o.push(proj(R1, Z1, ph)); inn.push(proj(R2, Z2, ph)); } const z = o.reduce((s, p) => s + p[2], 0) / o.length; items.push({ z: z - 0.01, f: () => { c.beginPath(); o.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); inn.slice().reverse().forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.fillStyle = col; c.fill('evenodd'); c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 0.8; c.stroke(); } }); };
+      ring(1.42, 1.3, dark ? '#8a929c' : '#aeb6c0');
+      ring(1.3, 1.16, `rgb(${Math.round(170 + 80 * blHot)},${Math.round(120 + 40 * blHot)},70)`);
+    }
     // plasma
-    const glow = clamp(T / 150, 0, 1);
-    const grd = c.createRadialGradient(g.cx, g.cy, g.R * 0.1, g.cx, g.cy, g.R * 0.55);
-    grd.addColorStop(0, `rgba(255,${Math.round(120 + 130 * glow)},60,${0.25 + glow * 0.6})`); grd.addColorStop(1, 'rgba(120,60,200,0.05)');
-    c.beginPath(); c.arc(g.cx, g.cy, g.R * 0.55, 0, TAU); c.fillStyle = grd; c.fill();
-    for (let i = 0; i < 40; i++) { const a = t * (0.6 + (i % 5) * 0.2) + i, rr = g.R * (0.12 + 0.4 * ((i * 37) % 100) / 100); const wob = conf > 0.45 ? 0 : Math.sin(t * 6 + i) * g.R * 0.2 * (1 - conf); dot(c, g.cx + Math.cos(a) * (rr + wob), g.cy + Math.sin(a) * (rr + wob) * 0.92, 2, T > 100 ? C.orange : C.violet); }
-    // divertor
-    c.fillStyle = alpha(C.ink, .5); c.fillRect(g.cx - g.R * 0.3, g.cy + g.R * 0.82, g.R * 0.6, g.R * 0.16);
-    // solenoid
-    c.fillStyle = alpha(C.violet, .5); c.fillRect(g.cx - g.R * 1.95, g.cy - g.R * 0.7, 22, g.R * 1.4);
-    // neutrons flying out
-    for (const e of events) { const x = g.cx + Math.cos(e.a) * e.r, y = g.cy + Math.sin(e.a) * e.r; if (e.r < g.R * 0.8) dot(c, x, y, 3, C.green); }
-    // labels
-    const lab = (k, x, y, al) => { const on = sel === k; rich(c, PARTS[k][0], x, y, { size: on ? 12.5 : 11.5, w: on ? 700 : 500, color: on ? C.blue : C.muted, align: al || 'left', bg: alpha(C.paper2, .8) }); };
-    lab('plasma', g.cx, g.cy, 'center'); lab('blanket', g.cx, g.cy - g.R * 0.68, 'center'); lab('vessel', g.cx, g.cy - g.R - 12, 'center');
-    lab('coil', g.cx + g.R * 1.3, g.cy - g.R * 0.9); lab('divertor', g.cx, g.cy + g.R * 1.05, 'center'); lab('solenoid', g.cx - g.R * 1.98, g.cy - g.R * 0.82);
-    // thermometer / gauges
-    const px = g.narrow ? 14 : g.W * 0.76, py = g.narrow ? g.H - 168 : 18;
-    { const pw = g.W - px + 6; c.fillStyle = alpha(C.paper2, .92); c.fillRect(px - 10, py - 12, pw, 3 * 46 + 34); c.strokeStyle = C.line2; c.lineWidth = 1; c.strokeRect(px - 10.5, py - 12.5, pw, 3 * 46 + 34); }
-    const bars = [['Temperature', T, 260, `${fix(T, 0)} million K`, T > 100 ? C.red : C.orange], ['Confinement (B field)', conf * 100, 100, `${fix(conf * 100, 0)}%`, C.blue], ['Fusion power', power, 800, `${fix(power, 0)} MW`, C.green]];
-    bars.forEach(([n, v, mx, txt, col], i) => {
-      const y = py + i * 46; rich(c, n, px, y, { size: 11.5, color: C.muted });
-      c.fillStyle = alpha(C.line2, .5); c.fillRect(px, y + 8, g.W - px - 20, 10);
-      c.fillStyle = col; c.fillRect(px, y + 8, (g.W - px - 20) * clamp(v / mx, 0, 1), 10);
-      rich(c, txt, px, y + 30, { size: 12, mono: true, color: C.ink, w: 600 });
-    });
-    if (T > 100 && conf > 0.45) rich(c, 'FUSING: D + T → ⁴He + n + 17.6 MeV', px, py + 3 * 46 + 4, { size: 12.5, color: C.green, w: 700 });
-    else if (conf <= 0.45) rich(c, 'plasma touching the wall — it cools instantly', px, py + 3 * 46 + 4, { size: 12, color: C.red, w: 600 });
-    else rich(c, 'too cold: nuclei cannot overcome their repulsion', px, py + 3 * 46 + 4, { size: 12, color: C.orange, w: 600 });
-    ro.set('T', `${fix(T, 0)} × 10⁶ K`); ro.set('P', `${fix(power, 0)} MW`); ro.set('h', `${(ohmic ? 'ohmic ' : '') + (nbi ? 'NBI ' : '') + (rf ? 'RF' : '') || 'none'}`);
+    if (plasmaOn()) {
+      const hot = clamp(Tk / 150, 0, 1), pg = grid(1);
+      const col = `rgba(${Math.round(160 + 95 * hot)},${Math.round(70 + 120 * hot)},${Math.round(220 - 20 * hot)},${0.32 + 0.3 * hot})`;
+      for (let i = 0; i < nP; i++) for (let j = 0; j < nT; j += 1) {
+        const a = pg[i][j], b = pg[i + 1][j], cc = pg[i + 1][j + 1], d = pg[i][j + 1], z = (a[2] + b[2] + cc[2] + d[2]) / 4;
+        items.push({ z: z - 0.02, f: () => { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.lineTo(cc[0], cc[1]); c.lineTo(d[0], d[1]); c.closePath(); c.fillStyle = col; c.fill(); } });
+      }
+    }
+    // fuel nuclei (visible through the cut)
+    if (fuel) for (const p of parts) { const [R, Z] = sec(p.r, p.th), q = proj(R, Z, p.ph); items.push({ z: q[2] - 0.03, f: () => dot(c, q[0], q[1], 2.1, p.d ? '#7fd3ff' : '#c9a2ff') }); }
+    for (const n of neus) { const q = proj(n.R, n.Z, n.ph); items.push({ z: q[2] - 0.04, f: () => dot(c, q[0], q[1], 3, C.green) }); }
+    for (const e of fev) { const q = proj(e.R, e.Z, e.ph); items.push({ z: q[2] - 0.05, f: () => { const col = e.k === 'f' ? `rgba(255,240,170,${e.life})` : e.k === 'b' ? `rgba(255,150,40,${e.life})` : `rgba(255,80,80,${e.life})`; dot(c, q[0], q[1], e.k === 'f' ? 2 + 9 * (0.7 - e.life) : 4, col); } }); }
+    // toroidal field coils (D-shaped, 18 of them)
+    const bcol = Bf > 0.05 ? `rgba(70,130,255,${0.5 + 0.5 * Bf})` : (dark ? 'rgba(150,160,175,0.9)' : 'rgba(90,100,115,0.9)');
+    for (let k = 0; k < 18; k++) {
+      const ph = k / 18 * TAU + 0.05, pts = []; for (let j = 0; j <= 36; j++) { const [R, Z] = sec(1.85, j / 36 * TAU, 0.5); pts.push(proj(R, Z, ph)); }
+      for (let j = 0; j < 36; j++) { const a = pts[j], b = pts[j + 1]; items.push({ z: (a[2] + b[2]) / 2, f: () => { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.strokeStyle = bcol; c.lineWidth = Math.max(3, scale * 0.045); c.lineCap = 'round'; c.stroke(); } }); }
+    }
+    // central solenoid
+    { const top = proj(0, K * A * 1.7, 0), bot = proj(0, -K * A * 1.7, 0), wR = scale * 0.17; items.push({ z: 0.0, f: () => { const g2 = c.createLinearGradient(top[0] - wR, 0, top[0] + wR, 0); g2.addColorStop(0, dark ? '#4a3f6a' : '#8b7fb8'); g2.addColorStop(0.5, dark ? '#7a6aa8' : '#c2b8e6'); g2.addColorStop(1, dark ? '#3a3358' : '#7a6ea8'); c.fillStyle = g2; c.fillRect(top[0] - wR, top[1], 2 * wR, bot[1] - top[1]); } }); }
+    // heating hardware: neutral beam injector, RF antenna
+    const nbP = 5.3, rfP = 2.7;
+    { const a = proj(R0 + 1.42 * A, 0.05, nbP), b = proj(R0 + 1.5, 0.15, nbP - 0.35); items.push({ z: Math.min(a[2], b[2]) - 0.1, f: () => { line(c, [[b[0], b[1]], [a[0], a[1]]], { color: nbi ? C.orange : C.muted, width: Math.max(6, scale * 0.09) }); rrect(c, b[0] - 16, b[1] - 12, 32, 24, 5); c.fillStyle = nbi ? C.orange : C.muted; c.fill(); } });
+      if (nbi && fuel) for (const bm of beam) { const R = lerp(R0 + 1.5, R0 + 0.15, bm.s), ph = lerp(nbP - 0.35, nbP + 0.2, bm.s), q = proj(R, lerp(0.15, 0, bm.s), ph); items.push({ z: q[2] - 0.06, f: () => dot(c, q[0], q[1], 2.4, '#ffb347') }); } }
+    { const a = proj(R0 + 1.44 * A, 0, rfP); items.push({ z: a[2] - 0.1, f: () => { rrect(c, a[0] - 7, a[1] - 14, 14, 28, 3); c.fillStyle = rf ? C.cyan : C.muted; c.fill();
+      if (rf && fuel) for (let k = 0; k < 3; k++) { const r = ((t * 40 + k * 14) % 42) + 6; c.beginPath(); c.arc(a[0], a[1], r, Math.PI * 0.7, Math.PI * 1.3); c.strokeStyle = alpha(C.cyan, 1 - r / 48); c.lineWidth = 2; c.stroke(); } } }); }
+    items.sort((p, q) => q.z - p.z); for (const it of items) it.f();
+    // ohmic: plasma current arrows around the magnetic axis
+    if (ohm && fuel) for (let k = 0; k < 10; k++) { const ph = k / 10 * TAU + t * 0.8; if (!inCut(ph)) continue; const a = proj(R0, 0, ph), b = proj(R0, 0, ph + 0.12); arrow(c, a[0], a[1], b[0], b[1], { color: '#ffe066', width: 2.2, head: 7 }); }
+    // label pills
+    pills = [];
+    const pill = (k, txt, R, Z, ph, dx, dy) => { const q = proj(R, Z, ph); c.font = FONT.ui(11.5, 700); const w = c.measureText(txt).width + 14, h = 20; let x = clamp(q[0] + dx, 4, W - w - 4), y = clamp(q[1] + dy, 4, H - 24); line(c, [[q[0], q[1]], [x + w / 2, y + h / 2]], { color: alpha(C.ink2, 0.5), width: 1 }); dot(c, q[0], q[1], 2.5, C.ink2); rrect(c, x, y, w, h, 10); c.fillStyle = sel === k ? C.blue : alpha(C.paper, 0.92); c.fill(); c.strokeStyle = alpha(C.ink2, 0.3); c.stroke(); rich(c, txt, x + w / 2, y + h / 2 + 0.5, { size: 11.5, w: 700, color: sel === k ? '#fff' : C.ink, align: 'center', fit: false }); pills.push({ k, x, y, w, h }); };
+    const mid = (CUT0 + CUT1) / 2;
+    pill('plasma', 'Plasma', R0 + 0.1, 0.1, mid, -10, narrow ? -70 : -90);
+    pill('blanket', 'Blanket', R0 + 1.23 * A, 0, CUT0, narrow ? 10 : 30, 10);
+    pill('vessel', 'Vacuum vessel', R0 + 1.38 * A, 0.2, CUT1, narrow ? -60 : -110, -26);
+    { const [cR, cZ] = sec(1.85, -1.1, 0.5); pill('coils', 'Magnetic field coils', cR, cZ, 12 / 18 * TAU + 0.05, 16, -30); }
+    pill('ohmic', 'Ohmic (solenoid)', 0, -0.95, 0, narrow ? -40 : -130, 16);
+    pill('nbi', 'Neutral beam', R0 + 1.5, 0.15, nbP - 0.35, narrow ? -90 : -40, narrow ? 30 : 18);
+    pill('rf', 'RF antenna', R0 + 1.44 * A, 0, rfP, 14, 14);
+    // thermometer
+    { const x = W - 34, y0 = 28, y1 = H - (narrow ? 70 : 40), Hh = y1 - y0, v = clamp(Tk / 200, 0, 1);
+      c.fillStyle = alpha(C.line2, 0.5); rrect(c, x, y0, 12, Hh, 6); c.fill();
+      const gr = c.createLinearGradient(0, y1, 0, y0); gr.addColorStop(0, '#5b7cff'); gr.addColorStop(0.5, '#ff7a45'); gr.addColorStop(1, '#ff2d55'); c.fillStyle = gr; rrect(c, x, y1 - Hh * v, 12, Hh * v, 6); c.fill();
+      for (const [mk, lab] of [[15, narrow ? 'Sun 15 MK' : 'Sun’s core 15 MK'], [150, narrow ? '150 MK' : 'ITER 150 MK']]) { const yy = y1 - Hh * mk / 200; line(c, [[x - 6, yy], [x + 16, yy]], { color: C.ink2, width: 1 }); rich(c, lab, x - 8, yy, { size: 10.5, color: C.ink2, align: 'right', w: 600 }); }
+      rich(c, `${Tk < 0.1 ? 'room temp.' : fix(Tk, 0) + ' MK'}`, x + 6, y1 + 14, { size: 11, mono: true, w: 700, color: C.ink, align: 'right' }); }
+    // status line
+    const status = msgT > 0 ? [msg, C.red] : Pfus > 1 ? [`FUSING  ²H + ³H → ⁴He + n + 17.6 MeV   ·   Q = ${fix(Pfus / Math.max(1, Pheat), 1)}`, C.green] : !vac || pres > 0.01 ? ['Step 1: pump the vacuum vessel down', C.muted] : Bf < 0.85 ? ['Step 2: switch the magnetic field on', C.muted] : !fuel ? ['Step 3: inject the D–T fuel', C.muted] : Tk < 40 ? ['Step 4: heat it. Ohmic heating alone stalls at ~20–30 MK', C.orange] : ['Too cold to fuse: nuclei can’t overcome their electrostatic repulsion', C.orange];
+    rich(c, status[0], 12, H - 14, { size: 12, w: 700, color: status[1], bg: alpha(C.paper, 0.85) });
+    rich(c, 'drag to rotate · tap a label', 12, 14, { size: 10.5, color: C.muted });
+    STEPS.forEach(([k, s], i) => rich(c, (got[k] ? '✓ ' : '○ ') + s, 12, 36 + i * 17, { size: 11, w: got[k] ? 700 : 500, color: got[k] ? C.green : C.muted, bg: alpha(C.paper, 0.75) }));
+    ro.set('p', pres > 1e4 ? `${fix(pres / 1000, 0)} kPa` : pres > 1 ? `${fix(pres, 0)} Pa` : sci(pres, 1) + ' Pa');
+    ro.set('T', Tk < 0.1 ? '≈ 300 K' : `${fix(Tk, 0)} million K`); ro.set('h', `${fix(Pheat, 0)} MW`); ro.set('f', `${fix(Pfus, 0)} MW`); ro.set('q', Pheat > 0 ? fix(Pfus / Pheat, 1) : '—'); ro.set('b', `${fix(blT, 0)} °C`);
   }, [S]);
-  const g = Group(P.side, 'Plasma heating (three methods)');
-  Switch(g, { label: '1 · Ohmic heating (plasma current)', value: ohmic, onchange: v => ohmic = v });
-  Switch(g, { label: '2 · Neutral beam injection', value: nbi, onchange: v => nbi = v });
-  Switch(g, { label: '3 · Radio-frequency heating', value: rf, onchange: v => rf = v });
-  Slider(g, { id: 'fu-B', label: 'Magnetic confinement', min: 0, max: 1, step: 0.05, value: B, fmt: v => fix(v * 100, 0) + '%', oninput: v => B = v });
-  const ro = Readout(Group(P.side, 'Reactor'), [['T', 'Plasma temperature', 'hl'], ['P', 'Fusion power'], ['h', 'Heating active']]);
-  const infoBox = el('div', { class: 'key' }); Group(P.side, 'Component (tap the diagram)').append(infoBox);
-  function info() { infoBox.innerHTML = `<b>${PARTS[sel][0]}</b><br>${PARTS[sel][1]}`; }
+  const g1 = Group(P.side, 'Start-up sequence');
+  const swV = Switch(g1, { label: '1 · Vacuum pump', value: vac, onchange: v => { vac = v; sel = 'vessel'; info(); } });
+  const slB = Slider(g1, { id: 'it-B', label: '2 · Magnetic field', min: 0, max: 1, step: 0.01, value: Bf, fmt: v => fix(v * 100, 0) + '%', oninput: v => { Bf = v; sel = 'coils'; info(); } });
+  const bb = Btns(g1); Btn(bb, '3 · Inject D–T fuel', () => { if (pres > 0.01) { say('Pump the vessel down first: air would cool and contaminate the plasma.'); sel = 'vessel'; info(); return; } fuel = true; Tk = Math.max(Tk, 0.03); sel = 'plasma'; info(); }, 'pri');
+  Btn(bb, 'Reset', () => { vac = false; fuel = false; Tk = 0; Bf = 0; ohm = nbi = rf = false; pres = 1e5; for (const k in got) delete got[k]; [swV, swO, swN, swR].forEach(w => w.set(false)); slB.set(0); });
+  const g2 = Group(P.side, '4 · Plasma heating: three methods');
+  const swO = Switch(g2, { label: 'Ohmic heating', value: ohm, onchange: v => { ohm = v; sel = 'ohmic'; info(); } });
+  const swN = Switch(g2, { label: 'Neutral beam injection', value: nbi, onchange: v => { nbi = v; sel = 'nbi'; info(); } });
+  const swR = Switch(g2, { label: 'Radio-frequency heating', value: rf, onchange: v => { rf = v; sel = 'rf'; info(); } });
+  const ro = Readout(Group(P.side, 'Reactor'), [['T', 'Plasma temperature', 'hl'], ['p', 'Vessel pressure'], ['h', 'Heating power in'], ['f', 'Fusion power out'], ['q', 'Gain <i>Q</i> = out ÷ in'], ['b', 'Blanket temperature']]);
+  const infoBox = el('div', { class: 'key' }); Group(P.side, 'Selected part').append(infoBox);
+  function info() { const [h, b] = PARTS[sel]; infoBox.innerHTML = `<b>${h}</b><br>${b}`; }
   info();
-  Note(P.side, 'Ohmic heating alone stalls at about 20–30 million K (the plasma’s resistance falls as it heats), so neutral beams and radio waves are needed to reach 150 million K.');
-  Card(P.below, 'ITER in the exam (4.8.3)', list(['<b>Fuel:</b> deuterium (from seawater) and tritium (bred from lithium in the blanket).', '<b>Reaction:</b> ²H + ³H → ⁴He + ¹n, releasing 17.6 MeV (3.5 MeV to the helium, 14.1 MeV to the neutron).', '<b>Temperature required:</b> about 150 million K, ten times hotter than the Sun’s core, so nuclei have enough kinetic energy to overcome electrostatic repulsion and get close enough for the strong force to act.', '<b>Plasma:</b> at that temperature the gas is fully ionised — free nuclei and electrons — so it can be shaped and held by magnetic fields.', '<b>Three heating methods:</b> ohmic (current through the plasma), neutral beam injection (fast neutral atoms fired in), and radio-frequency/microwave heating (resonant EM waves).', '<b>Vacuum vessel:</b> evacuated steel torus holding the plasma. <b>Blanket:</b> absorbs neutrons, converts their energy to heat and breeds tritium. <b>Magnetic confinement:</b> superconducting coils keep the plasma off the walls.', '<b>Difficulties:</b> reaching and holding 150 MK, plasma instabilities, neutron damage and activation of the vessel, huge power needed for the magnets, and getting more energy out than in (Q > 1).', '<b>Advantages:</b> abundant fuel, no CO₂, no long-lived high-level waste, no chain reaction so no meltdown risk. <b>Disadvantages:</b> enormous cost and complexity, tritium handling, and it is not yet a working power station.']));
-  Card(P.below, 'Methods of plasma confinement (4.8.4)', `<div class="tbl-wrap"><table class="tbl"><tr><th>Method</th><th>How it works</th><th>Where</th></tr>
-    <tr><td>Gravitational</td><td style="white-space:normal">The star’s own enormous gravity compresses and holds the plasma at high density and temperature.</td><td>Stars (the Sun)</td></tr>
-    <tr><td>Inertial</td><td style="white-space:normal">Powerful lasers or ion beams implode a tiny fuel pellet from all sides. Its own inertia holds it together long enough to fuse before it blows apart.</td><td>Laser fusion (NIF)</td></tr>
-    <tr><td>Magnetic</td><td style="white-space:normal">Charged plasma particles spiral along magnetic field lines, so strong fields in a torus keep them away from the walls.</td><td>Tokamaks (ITER, JET)</td></tr></table></div>`);
-  Drill(P.below, { title: 'Fusion drill', cls: 'wide', gens: [
-    () => ({ q: 'Why does fusion need temperatures of order 10⁸ K?', options: ['So nuclei have enough kinetic energy to overcome electrostatic repulsion', 'So the fuel becomes a gas', 'So the neutrons can escape the plasma', 'So the magnets become superconducting'], correct: 0, why: 'Both nuclei are positive. They must get within ~10⁻¹⁵ m for the strong force to act, which needs very high kinetic energy.' }),
-    () => ({ q: 'What is the main job of the blanket in a tokamak?', options: ['Absorb the neutrons, extract their energy and breed tritium', 'Confine the plasma magnetically', 'Keep the vessel under vacuum', 'Slow the neutrons so they cause more fusion'], correct: 0, why: 'Neutrons are uncharged, so magnetic fields cannot hold them: they are stopped in the blanket, which heats up and also makes tritium from lithium.' }),
-    () => { const E = 17.6 * 1.6e-13; const n = randi(1, 9) * 1e19; return { q: `Each D–T fusion releases <b>17.6 MeV</b>. How much energy comes from <b>${sci(n, 2)}</b> fusions?`, a: n * E, unit: 'J', tol: 0.02, steps: [`17.6 MeV = 17.6 × 1.6×10⁻¹³ = ${sci(E, 3)} J`, `E = ${sci(n, 2)} × ${sci(E, 3)} = ${sci(n * E, 3)} J`] }; },
+
+  Card(P.below, '4.8.3 · ITER, point by point', tiles([
+    ['Fuel', 'Deuterium (extracted from sea water) and tritium (made from lithium in the blanket).'],
+    ['D–T reaction', `${T('^{2}_{1}\\text{H} + ^{3}_{1}\\text{H} \\to ^{4}_{2}\\text{He} + ^{1}_{0}n')} + 17.6 MeV`],
+    ['Temperature required', 'About <b>150 million K</b>, so the nuclei have enough kinetic energy to overcome their <b>electrostatic repulsion</b> and get close enough to fuse.'],
+    ['Plasma', 'At that temperature the fuel is fully <b>ionised</b>: nuclei and free electrons. It is charged, so a magnetic field can hold it.'],
+    ['Heating 1 · Ohmic', PARTS.ohmic[1]],
+    ['Heating 2 · Neutral beams', PARTS.nbi[1]],
+    ['Heating 3 · Radio-frequency', PARTS.rf[1]],
+    ['Vacuum vessel', PARTS.vessel[1]],
+    ['Blanket', PARTS.blanket[1]],
+    ['Magnetic confinement', PARTS.coils[1]],
+    ['Difficulties', 'Reaching and holding 150 million K; keeping the plasma stable and off the walls; neutrons damage the materials and make them radioactive; getting out more energy than is put in.'],
+    ['Advantages', 'Plentiful fuel; no CO₂; no long-lived high-level waste; no chain reaction, so no runaway.'],
+    ['Disadvantages', 'Hugely expensive and technically difficult; not yet a working power station; tritium and the activated vessel are radioactive.'],
+  ]), 'wide');
+  Drill(P.below, { title: 'ITER drill', cls: 'wide', gens: [
+    () => ({ q: 'Why must the D–T fuel be at about 150 million K?', options: ['So the nuclei have enough kinetic energy to overcome electrostatic repulsion', 'So the fuel turns into a gas', 'So the neutrons can escape', 'So the magnets become superconducting'], correct: 0, why: 'Both nuclei are positive; they must get very close for the strong force to fuse them.' }),
+    () => ({ q: 'Why can a magnetic field confine the plasma?', options: ['The plasma is made of charged particles (ions and electrons)', 'The plasma is magnetic', 'The plasma is very dense', 'The field cools the plasma'], correct: 0, why: 'Charged particles spiral along field lines, so they are kept away from the walls.' }),
+    () => ({ q: 'What is the main job of the blanket?', options: ['Absorb the neutrons, turning their energy into heat, and breed tritium', 'Confine the plasma', 'Keep the vessel at a vacuum', 'Heat the plasma with radio waves'], correct: 0, why: 'Neutrons are uncharged, so the field cannot hold them: they are stopped in the blanket.' }),
+    () => ({ q: 'Why does ohmic heating alone not reach 150 million K?', options: ['The plasma’s resistance falls as its temperature rises', 'The current cannot flow in a plasma', 'The magnetic field stops the current', 'The vacuum is not good enough'], correct: 0, why: 'Less resistance means less heating, so it stalls at about 20–30 million K. Neutral beams and RF heating are needed too.' }),
+    () => ({ q: 'Why is the beam in neutral beam injection made of neutral atoms?', options: ['Neutral particles are not deflected by the magnetic field, so they get into the plasma', 'Neutral atoms are lighter', 'Ions would cool the plasma', 'Neutral atoms carry no energy'], correct: 0, why: 'Charged particles would be turned away by the confining field.' }),
+    () => ({ q: 'Why is the vessel pumped to a vacuum?', options: ['So air does not cool or contaminate the plasma', 'So the neutrons can escape', 'To make the magnets superconducting', 'So the fuel stays liquid'], correct: 0, why: 'Any air molecules would take energy from the plasma and add impurities.' }),
+    () => { const E = 17.6 * 1.6e-13, n = randi(1, 9) * 1e19; return { q: `Each D–T fusion releases <b>17.6 MeV</b>. How much energy comes from <b>${sci(n, 2)}</b> fusions?`, a: n * E, unit: 'J', tol: 0.02, steps: [`17.6 MeV = 17.6 × 1.6×10⁻¹³ = ${sci(E, 3)} J`, `E = ${sci(n, 2)} × ${sci(E, 3)} = ${sci(n * E, 3)} J`] }; },
+  ] });
+}
+
+/* ---------- Lab C: three ways to confine a plasma (4.8.4) ---------- */
+const CONF = [
+  ['grav', 'Gravitational', 'The enormous <b>gravity of a star’s mass</b> pulls the plasma inwards, keeping its core dense and hot enough to fuse (the Sun).'],
+  ['inert', 'Inertial', 'Lasers hit a tiny D–T <b>pellet</b> from all sides. The outer layer blasts off, <b>imploding</b> the fuel; its own <b>inertia</b> holds it together for a fraction of a nanosecond while it fuses.'],
+  ['mag', 'Magnetic', 'Strong <b>magnetic fields</b> make the charged plasma particles spiral along the field lines, keeping them away from the walls (the tokamak, ITER).'],
+];
+function mountConfine(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 2.5, minH: 300, maxH: 440, mobileAspect: 0.42 });
+  let Bon = true, t = 0, sel = 'grav';
+  const pts = []; for (let i = 0; i < 60; i++) pts.push({ a: rand(0, TAU), r: rand(0.1, 1), s: rand(0.6, 1.2), x: 0, y: 0, vx: 0, vy: 0, lost: false, ph: rand(0, TAU), lane: randi(0, 4) });
+  Pointer(S, { scroll: true, hit: (x, y) => { const vert = S.w < 560; const k = vert ? Math.floor(y / (S.h / 3)) : Math.floor(x / (S.w / 3)); return CONF[clamp(k, 0, 2)][0]; }, down: k => { sel = k; info(); } });
+  L.loop(dt => {
+    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h, vert = W < 560;
+    for (let k = 0; k < 3; k++) {
+      const pw = vert ? W : W / 3, ph = vert ? H / 3 : H, x0 = vert ? 0 : k * pw, y0 = vert ? k * ph : 0, cx = x0 + pw / 2, cy = y0 + ph / 2 + 6, R = Math.min(pw, ph) * 0.3;
+      const on = sel === CONF[k][0];
+      rrect(c, x0 + 6, y0 + 6, pw - 12, ph - 12, 14); c.fillStyle = on ? alpha(C.blue, 0.07) : alpha(C.line2, 0.12); c.fill(); if (on) { c.strokeStyle = alpha(C.blue, 0.6); c.lineWidth = 1.5; c.stroke(); }
+      rich(c, CONF[k][1], x0 + 18, y0 + 22, { size: 14, w: 700, color: C.ink });
+      if (k === 0) { // a star
+        const g = c.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.25); g.addColorStop(0, '#fff6c8'); g.addColorStop(0.35, '#ffc44d'); g.addColorStop(1, 'rgba(255,120,20,0.05)'); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, R * 1.25, 0, TAU); c.fill();
+        for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + t * 0.1, r1 = R * 1.45, r2 = R * 1.1; arrow(c, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2, { color: C.violet, width: 1.8, head: 6 }); }
+        if (Math.random() < dt * 6) pts[0].f = { a: rand(0, TAU), r: rand(0, R * 0.3), life: 0.6 }; if (pts[0].f && pts[0].f.life > 0) { const f = pts[0].f; f.life -= dt; dot(c, cx + Math.cos(f.a) * f.r, cy + Math.sin(f.a) * f.r, 2 + (0.6 - f.life) * 12, `rgba(255,255,255,${f.life * 1.5})`); }
+        rich(c, 'gravity pulls inward', cx, cy + R * 1.6, { size: 11, color: C.violet, align: 'center', w: 600 });
+      } else if (k === 1) { // laser implosion, 3 s cycle
+        const cyc = (t % 3) / 3, beams = 8, fire = cyc < 0.45, comp = cyc < 0.45 ? 1 - 0.6 * smooth(0.15, 0.45, cyc) : 0.4, boom = cyc > 0.45 && cyc < 0.7;
+        for (let i = 0; i < beams; i++) { const a = i / beams * TAU + 0.2, r1 = R * 1.55, r2 = R * 0.35 * comp + 2; if (fire) line(c, [[cx + Math.cos(a) * r1, cy + Math.sin(a) * r1], [cx + Math.cos(a) * r2, cy + Math.sin(a) * r2]], { color: 'rgba(255,40,80,0.85)', width: 2.4 }); else { c.fillStyle = C.ink2; c.fillRect(cx + Math.cos(a) * r1 - 4, cy + Math.sin(a) * r1 - 4, 8, 8); } }
+        if (fire && cyc > 0.12) for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = R * (0.35 + (cyc - 0.12) * 2.2); dot(c, cx + Math.cos(a) * r, cy + Math.sin(a) * r, 2, alpha(C.orange, 0.7)); }
+        dot(c, cx, cy, R * 0.35 * comp, boom ? '#fff3b0' : '#9fb4ff', C.ink2);
+        if (boom) { const rr = (cyc - 0.45) * R * 6; c.beginPath(); c.arc(cx, cy, rr, 0, TAU); c.strokeStyle = `rgba(255,220,90,${1 - (cyc - 0.45) * 4})`; c.lineWidth = 3; c.stroke(); }
+        rich(c, fire ? 'lasers implode the pellet' : boom ? 'fusion!' : 'next pellet…', cx, cy + R * 1.6, { size: 11, color: fire ? C.red : C.orange, align: 'center', w: 600 });
+      } else { // charged particles spiralling along field lines
+        const L0 = x0 + 22, L1 = x0 + pw - 22, top = cy - R * 1.1, bot = cy + R * 1.1;
+        c.fillStyle = alpha(C.ink2, 0.35); c.fillRect(L0, top - 10, L1 - L0, 6); c.fillRect(L0, bot + 4, L1 - L0, 6);
+        rich(c, 'wall', L1, top - 18, { size: 10, color: C.muted, align: 'right' });
+        for (let j = 0; j < 5; j++) { const yy = cy + (j - 2) * R * 0.38; line(c, [[L0, yy], [L1, yy]], { color: Bon ? alpha(C.blue, 0.55) : alpha(C.muted, 0.15), width: 1.2, dash: [6, 5] }); if (Bon) arrow(c, L1 - 30, yy, L1 - 16, yy, { color: alpha(C.blue, 0.6), width: 1.2, head: 5 }); }
+        for (const p of pts.slice(0, 14)) {
+          p.ph += dt * 6 * p.s;
+          if (Bon) { p.lost = false; p.x = (p.x || rand(0, 1)) + dt * 0.12 * p.s; if (p.x > 1) p.x = 0; p.yoff = 0; }
+          else { if (!p.lost) { p.lost = true; p.vy = (Math.random() < 0.5 ? -1 : 1) * rand(0.6, 1.4); p.yoff = 0; } p.yoff += p.vy * dt * R; p.x += dt * 0.12 * p.s; if (p.x > 1) p.x = 0; }
+          const yy = cy + (p.lane - 2) * R * 0.38 + (p.yoff || 0), px = L0 + (L1 - L0) * p.x, rr = R * 0.1;
+          if (yy < top - 4 || yy > bot + 4) { dot(c, px, clamp(yy, top - 4, bot + 4), 4, C.red); p.yoff = 0; continue; }
+          dot(c, px + Math.cos(p.ph) * rr * 0.4, yy + Math.sin(p.ph) * rr, 2.6, C.orange);
+        }
+        rich(c, Bon ? 'particles spiral along B' : 'no field: they hit the wall', cx, bot + 26, { size: 11, color: Bon ? C.blue : C.red, align: 'center', w: 600 });
+      }
+    }
+  }, [S]);
+  const g = Group(P.side, 'Three methods');
+  Seg(g, { options: CONF.map(([k, n]) => [k, n]), value: sel, onchange: v => { sel = v; info(); } });
+  Switch(g, { label: 'Magnetic field on', value: Bon, onchange: v => { Bon = v; sel = 'mag'; info(); } });
+  const infoBox = el('div', { class: 'key' }); g.append(infoBox);
+  function info() { const m = CONF.find(x => x[0] === sel); infoBox.innerHTML = `<b>${m[1]} confinement</b><br>${m[2]}`; }
+  info();
+  Card(P.below, '4.8.4 · Methods of plasma confinement', tiles(CONF.map(([, h, b]) => [h, b])), 'wide');
+  Drill(P.below, { title: 'Confinement drill', cls: 'wide', gens: [
+    () => ({ q: 'How is the plasma in the Sun confined?', options: ['Gravitationally', 'Magnetically', 'Inertially', 'By a vacuum vessel'], correct: 0, why: 'The huge mass of the star pulls the plasma inwards.' }),
+    () => ({ q: 'In inertial confinement, what holds the fuel together long enough to fuse?', options: ['Its own inertia after being imploded by lasers', 'A strong magnetic field', 'Gravity', 'A steel vessel'], correct: 0, why: 'The imploded pellet takes time to fly apart; fusion happens in that tiny time.' }),
+    () => ({ q: 'Which method of confinement does ITER use?', options: ['Magnetic', 'Inertial', 'Gravitational', 'Electrostatic'], correct: 0, why: 'A tokamak holds the charged plasma with magnetic fields.' }),
   ] });
 }
 
 topic({
   id: 'fusion', code: '4.8', unit: 'A2 1', title: 'Fission & Fusion', short: 'Fission/fusion',
-  blurb: 'Run a chain reaction with control rods and a moderator, then heat a tokamak plasma to 150 million kelvin and hold it off the walls.',
+  blurb: 'Run a real chain reaction: drag the control rods, shrink the core, pull the moderator. Then start up ITER from vacuum to 150 million kelvin.',
   outcomes: [
     ['4.8.1', 'demonstrate an understanding of the terms chain reaction, critical size, moderators, control rods, cooling system and reactor shielding, as used in describing a fission reactor', 'reactor'],
     ['4.8.2', 'demonstrate an understanding of the social, environmental, security and economic issues surrounding the use of nuclear power as a solution to a future energy crisis', 'reactor'],
     ['4.8.3', 'describe the ITER (tokamak concept) fusion reactor in terms of fuel, D-T reaction, temperature required, plasma, three methods of plasma heating, vacuum vessel, blanket, magnetic confinement of plasma, difficulties of achieving fusion, and advantages and disadvantages of fusion', 'tokamak'],
-    ['4.8.4', 'describe the following methods of plasma confinement: gravitational, inertial and magnetic', 'tokamak'],
+    ['4.8.4', 'describe the following methods of plasma confinement: gravitational, inertial and magnetic', 'confine'],
   ],
   labs: [
-    { id: 'reactor', title: 'Fission reactor', hint: 'hold k = 1', spec: ['4.8.1', '4.8.2'], mount: mountReactor },
-    { id: 'tokamak', title: 'ITER tokamak', hint: 'heat and confine', spec: ['4.8.3', '4.8.4'], mount: mountFusion },
+    { id: 'reactor', title: 'Fission reactor', hint: 'hold k = 1', spec: ['4.8.1', '4.8.2'], mount: mountReactor, noFill: true },
+    { id: 'tokamak', title: 'ITER tokamak', hint: 'start it up', spec: ['4.8.3'], mount: mountITER, noFill: true },
+    { id: 'confine', title: 'Confinement', hint: 'three methods', spec: ['4.8.4'], mount: mountConfine },
   ],
-  equations: [['^{235}\\text{U} + n \\to ^{141}\\text{Ba} + ^{92}\\text{Kr} + 3n', '≈ 200 MeV'], ['^{2}\\text{H} + ^{3}\\text{H} \\to ^{4}\\text{He} + n', '17.6 MeV'], ['n + ^{6}\\text{Li} \\to ^{4}\\text{He} + ^{3}\\text{H}', 'tritium breeding'], ['E = \\Delta mc^2', '']],
-  traps: ['Moderator <b>slows</b> neutrons; control rods <b>absorb</b> them. Don’t swap them.', 'Critical size is about <b>neutron escape through the surface</b>, not about running out of fuel.', 'Fusion needs high temperature to beat <b>electrostatic repulsion</b> — say that, not “to make it react faster”.', 'Give the issue and its category (social, environmental, security, economic) for 4.8.2.', 'Learn the D–T equation and the 17.6 MeV, and that the blanket breeds tritium from lithium.'],
+  equations: [['^{235}\\text{U} + n \\to ^{141}\\text{Ba} + ^{92}\\text{Kr} + 3n', '≈ 200 MeV'], ['^{2}\\text{H} + ^{3}\\text{H} \\to ^{4}\\text{He} + n', '17.6 MeV']],
+  traps: ['Moderator <b>slows</b> neutrons; control rods <b>absorb</b> them. Don’t swap them.', 'Critical size is about neutrons <b>escaping through the surface</b>, not running out of fuel.', 'Fusion needs a high temperature to overcome <b>electrostatic repulsion</b>. Say that, not “to make it react faster”.', 'Neutral beams must be <b>neutral</b> to cross the magnetic field.', 'For 4.8.2, name the <b>category</b> (social, environmental, security, economic) and give a specific point for each.'],
 });
 })();
 
@@ -8523,11 +8860,11 @@ const NOTES = {
     ['Fission and fusion', 'Fusion of light nuclei and fission of heavy nuclei both move towards the peak, increasing binding energy per nucleon and releasing energy.'],
   ],
   fusion: [
-    ['Fission reactors', 'U-235 absorbs a slow (thermal) neutron and splits, releasing 2–3 neutrons and ~200 MeV. Chain reaction: on average one neutron per fission causes another. Critical size: minimum mass for a sustained chain reaction. Moderator (graphite/water) slows neutrons; control rods (boron/cadmium) absorb neutrons; coolant (water/CO₂) removes heat; thick concrete shielding absorbs radiation.'],
-    ['Nuclear power issues', 'No CO₂ during operation and reliable baseload, but radioactive waste storage, accident risk, decommissioning cost, security and proliferation concerns, and high capital cost.'],
-    ['Fusion and ITER', 'Fuel: deuterium (from sea water) and tritium (bred from lithium in the blanket). D + T → ⁴He + n + 17.6 MeV. Needs ~150 million K so nuclei overcome electrostatic repulsion: the fuel is a plasma. Heating: ohmic (current in the plasma), neutral beam injection, radio-frequency heating. The tokamak’s magnetic fields confine the plasma away from the vacuum-vessel walls; the blanket absorbs neutrons, breeds tritium and transfers heat.'],
-    ['Difficulties and advantages', 'Hard to reach and hold the temperature, density and confinement time; materials damaged by neutrons. Advantages: abundant fuel, no long-lived high-level waste, no chain reaction to run away, no CO₂.'],
-    ['Confinement methods', 'Gravitational (stars: huge mass), inertial (lasers compress a fuel pellet), magnetic (tokamak).'],
+    ['Fission reactor terms', 'Chain reaction: each fission releases 2–3 neutrons; steady when on average one causes another fission (k = 1). Critical size: the minimum size of fuel for a self-sustaining chain reaction (smaller, and too many neutrons escape through the surface). Moderator (water/graphite): slows neutrons so they are more likely to cause fission. Control rods (boron/cadmium): absorb neutrons to control the rate. Cooling system: coolant pumped through the core removes the thermal energy. Shielding: thick concrete absorbs neutrons and γ-radiation.'],
+    ['Nuclear power issues', 'Social: reliable supply, but public fear of accidents and waste. Environmental: no CO₂, but long-lived radioactive waste. Security: less reliance on imported fuel, but material could be used for weapons. Economic: cheap fuel, but very high build and decommissioning costs.'],
+    ['ITER', 'Fuel: deuterium (sea water) and tritium (from lithium). ²H + ³H → ⁴He + n + 17.6 MeV. About 150 million K so nuclei overcome electrostatic repulsion; the fuel is a fully ionised plasma. Heating: ohmic, neutral beam injection, radio-frequency. Vacuum vessel: torus pumped to a vacuum. Blanket: absorbs neutrons (heat), breeds tritium. Magnetic confinement keeps the charged plasma off the walls.'],
+    ['Fusion: difficulties, advantages, disadvantages', 'Difficulties: reaching and holding the temperature, plasma stability, neutron damage, getting out more energy than put in. Advantages: plentiful fuel, no CO₂, no long-lived waste, no runaway. Disadvantages: very expensive, not yet working, radioactive tritium and vessel.'],
+    ['Confinement methods', 'Gravitational (the mass of a star), inertial (lasers implode a fuel pellet), magnetic (tokamak).'],
   ],
 };
 for (const t of TOPICS) if (!t.notes && NOTES[t.id]) t.notes = NOTES[t.id];
@@ -8685,7 +9022,7 @@ function PracticePage(w, ctx, args) {
     const pick_ = el('div', { class: 'pr-pick' });
     const cnt = el('span', { class: 'mono muted' });
     const upd = () => { cnt.textContent = `${sel.size} section${sel.size === 1 ? '' : 's'} selected`; Store.set('practiceSel', [...sel]); };
-    for (const [label, test, long] of [['AS 1', t => t.unit === 'AS 1', 'AS 1'], ['AS 2', t => t.unit === 'AS 2', 'AS 2'], ['A2 1', t => t.unit === 'A2 1', 'A2 1'], ['A2 2', t => t.unit === 'A2 2', 'A2 2']]) {
+    for (const [label, test, long] of [['AS 1', t => t.unit === 'AS 1', 'AS 1'], ['AS 2', t => t.unit === 'AS 2', 'AS 2'], ['A2 1', t => t.unit === 'A2 1', 'A2 1'], ['A2 2', t => t.unit === 'A2 2', 'A2 2'], ['A2 3', t => t.unit === 'A2 3', 'A2 3']]) {
       const ts = TOPICS.filter(test); if (!ts.length) continue;
       const boxes = [];
       const grp = el('div', { class: 'pr-grp' }, el('div', { class: 'pr-gh' }, el('b', {}, long), el('button', { type: 'button', class: 'btn sm', onclick: () => { const all = ts.every(t => sel.has(t.id)); ts.forEach(t => all ? sel.delete(t.id) : sel.add(t.id)); boxes.forEach(([t, cb]) => cb.checked = sel.has(t.id)); upd(); } }, 'all / none')));
@@ -9022,6 +9359,500 @@ const MINI = {
   }
 };
 
+/* ================= A2 3 Practical techniques and data analysis ================= */
+// Virtual practicals: you set the apparatus, take every reading yourself (with real instrument resolution,
+// reaction time and the odd anomaly), the results table fills as you go, then you draw the best-fit and worst
+// acceptable lines yourself and get the answer with its uncertainty, marked like a Booklet A task.
+(() => {
+const G = 9.81;
+const median = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; };
+function lsq(pts) { const n = pts.length; if (n < 2) return null; let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; } const d = n * sxx - sx * sx; if (!d) return null; const m = (n * sxy - sx * sy) / d; return { m, c: (sy - m * sx) / n }; }
+function stopwatch(c, x, y, txt, on, label) {
+  const C = Theme.c; rrect(c, x, y, 112, 40, 9); c.fillStyle = Theme.isDark() ? '#0d1117' : '#1d2433'; c.fill();
+  rich(c, txt, x + 56, y + 21, { size: 17, mono: true, w: 700, color: on ? '#7CFC9A' : '#d7e3ff', align: 'center', fit: false });
+  if (label) rich(c, label, x + 56, y + 52, { size: 10.5, color: C.muted, align: 'center' });
+}
+function meterBox(c, x, y, w, txt, label, col) {
+  const C = Theme.c; rrect(c, x, y, w, 34, 8); c.fillStyle = Theme.isDark() ? '#0d1117' : '#1d2433'; c.fill();
+  rich(c, txt, x + w / 2, y + 18, { size: 15, mono: true, w: 700, color: col || '#ffd479', align: 'center', fit: false });
+  if (label) rich(c, label, x + w / 2, y + 46, { size: 10.5, color: C.muted, align: 'center' });
+}
+
+/* ---------- shared results engine: table → graph → lines → answer ---------- */
+function Results(P, L, R) {
+  const rows = new Map();
+  const key = v => (+v).toFixed(R.iv.dp);
+  const tbox = el('div', { class: 'rtable' });
+  P.stageBox.append(el('div', { class: 'stage-missions' }, el('div', { class: 'gh', html: `Results table <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· tap a reading to reject it as anomalous</span>` }), tbox));
+  const okR = row => row.r.filter(x => !x.off).map(x => x.v);
+  const mean = row => { const a = okR(row); return a.length ? a.reduce((p, q) => p + q, 0) / a.length : NaN; };
+  const half = row => { const a = okR(row); return a.length > 1 ? (Math.max(...a) - Math.min(...a)) / 2 : 0; };
+  const sorted = () => [...rows.values()].sort((a, b) => a.iv - b.iv);
+  const fmtR = v => fix(v, R.rd.dp);
+  function render() {
+    const rs = sorted();
+    if (!rs.length) { tbox.innerHTML = `<p class="key">No readings yet. ${R.start || ''}</p>`; return; }
+    let h = `<div class="tbl-wrap"><table class="tbl rt"><tr><th>${R.iv.h}</th>${Array.from({ length: R.reps }, (_, i) => `<th>${R.rd.h} ${i + 1}</th>`).join('')}<th>mean ${R.rd.h}</th>${R.cols.map(c => `<th>${c.h}</th>`).join('')}<th></th></tr>`;
+    for (const row of rs) {
+      const m = mean(row);
+      h += `<tr><td>${fix(row.iv, R.iv.dp)}</td>`;
+      for (let i = 0; i < R.reps; i++) { const r = row.r[i]; h += r ? `<td class="rd${r.off ? ' off' : ''}" data-k="${key(row.iv)}" data-i="${i}" title="tap to ${r.off ? 'restore' : 'reject'}">${fmtR(r.v)}</td>` : '<td class="muted">·</td>'; }
+      h += `<td><b>${isFinite(m) ? fmtR(m) : '—'}</b></td>${R.cols.map(c => `<td>${isFinite(m) ? fix(c.f(row.iv, m), c.dp) : '—'}</td>`).join('')}<td><button class="rx" data-del="${key(row.iv)}" title="delete row" aria-label="delete row">×</button></td></tr>`;
+    }
+    tbox.innerHTML = h + '</table></div>';
+  }
+  tbox.addEventListener('click', e => {
+    const td = e.target.closest('td.rd'); if (td) { const row = rows.get(td.dataset.k), r = row && row.r[+td.dataset.i]; if (r) { r.off = !r.off; render(); } return; }
+    const b = e.target.closest('[data-del]'); if (b) { rows.delete(b.dataset.del); render(); }
+  });
+  render();
+  const api = {
+    add(iv, v) { const k = key(iv); if (!rows.has(k)) rows.set(k, { iv: +k, r: [] }); const row = rows.get(k); if (row.r.length >= R.reps) return -1; row.r.push({ v, off: false }); render(); return row.r.length; },
+    count(iv) { const r = rows.get(key(iv)); return r ? r.r.length : 0; },
+    clear() { rows.clear(); render(); },
+    refresh: render,
+    fill(gen) { for (const iv of R.demo) for (let i = api.count(iv); i < R.reps; i++) api.add(iv, gen(iv)); },
+  };
+
+  /* graph card */
+  const card = Card(P.below, 'Graph and result', null, 'wide gcard');
+  const gwrap = el('div', { class: 'gwrap' }); card.append(gwrap);
+  const gl = el('div', { class: 'gleft' }), gr = el('div', { class: 'gright' }); gwrap.append(gl, gr);
+  const GS = L.stage(gl, { aspect: 1.35, minH: 300, maxH: 460, mobileAspect: 1.0, plain: true });
+  let lines = null, which = 'best', plot = null, drag = null;
+  const pts = () => sorted().filter(r => isFinite(mean(r))).map(r => { const m = mean(r), hr = half(r), x = R.x.f(r.iv, m), y = R.y.f(r.iv, m), a = R.y.f(r.iv, m - hr), b = R.y.f(r.iv, m + hr); return { x, y, lo: Math.min(a, b), hi: Math.max(a, b), row: r }; });
+  const lineVal = (l, x) => l.y1 + (l.y2 - l.y1) * (x - l.x1) / (l.x2 - l.x1);
+  function initLines() {
+    const p = pts(); if (p.length < 2) { say('Take readings at two or more values first.'); return; }
+    const f = lsq(p.map(q => [q.x, q.y])), x1 = p[0].x, x2 = p[p.length - 1].x;
+    // a deliberately rough start: you balance it yourself
+    lines = { best: { x1, y1: f.m * x1 + f.c + (p[0].hi - p[0].lo + Math.abs(f.m) * (x2 - x1) * 0.06), x2, y2: f.m * x2 + f.c - Math.abs(f.m) * (x2 - x1) * 0.04 } };
+    lines.worst = { x1, y1: lines.best.y1 + Math.abs(f.m) * (x2 - x1) * 0.12, x2, y2: lines.best.y2 - Math.abs(f.m) * (x2 - x1) * 0.02 };
+    which = 'best'; segW.set('best'); say('Drag the round handles: balance the <b>best-fit</b> line through the points, then set the <b>worst acceptable</b> line (steepest or shallowest that still passes through the error bars).');
+  }
+  Pointer(GS, {
+    hit: (x, y) => { if (!lines || !plot) return null; let best = null, bd = 22; for (const k of ['best', 'worst']) for (const e of [1, 2]) { const L2 = lines[k], d = hyp(plot.X(L2['x' + e]) - x, plot.Y(L2['y' + e]) - y); if (d < bd) { bd = d; best = [k, e]; } } return best; },
+    down: (h) => { which = h[0]; segW.set(h[0]); },
+    move: (h, x, y) => { const L2 = lines[h[0]]; L2['x' + h[1]] = clamp(plot.ix(x), plot.xmin, plot.xmax); L2['y' + h[1]] = clamp(plot.iy(y), plot.ymin, plot.ymax); },
+  });
+  const ctl = el('div', { class: 'gctl' }); gr.append(ctl);
+  const bb = Btns(ctl); Btn(bb, 'Draw lines', initLines, 'pri'); Btn(bb, 'Reset lines', () => { lines = null; });
+  const segW = Seg(ctl, { options: [['best', 'Best fit'], ['worst', 'Worst acceptable']], value: 'best', onchange: v => which = v });
+  const res = el('div', { class: 'gres' }); gr.append(res);
+  const chk = el('div', { class: 'missions' }); gr.append(el('div', { class: 'gh2' }, 'Examiner checklist'), chk);
+  const msgEl = el('div', { class: 'key' }); gr.append(msgEl);
+  function say(h) { msgEl.innerHTML = h; }
+  say(`Take your readings, then press <b>Draw lines</b>. ${R.graphHint || ''}`);
+  let last = '';
+  L.loop(() => {
+    const c = GS.begin(), C = Theme.c, p = pts();
+    let xs = p.map(q => q.x), ys = p.flatMap(q => [q.lo, q.hi]);
+    if (lines) for (const k of ['best', 'worst']) { ys.push(lines[k].y1, lines[k].y2); xs.push(lines[k].x1, lines[k].x2); }
+    if (R.xr) xs.push(...R.xr); if (R.yr) ys.push(...R.yr);
+    if (!xs.length) { xs = [0, 1]; ys = [0, 1]; }
+    let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (R.x0 != null) x0 = Math.min(x0, R.x0); if (R.y0 != null) y0 = Math.min(y0, R.y0);
+    const px = (x1 - x0) || 1, py = (y1 - y0) || 1;
+    plot = new Plot(GS, { xmin: x0 - px * 0.06, xmax: x1 + px * 0.06, ymin: y0 - py * 0.08, ymax: y1 + py * 0.08, xlabel: R.x.h, ylabel: R.y.h, pad: { l: 58, r: 14, t: 12, b: 40 } });
+    plot.axes();
+    plot.clip(cc => { for (const q of p) { const X = plot.X(q.x); line(cc, [[X, plot.Y(q.lo)], [X, plot.Y(q.hi)]], { color: alpha(C.ink2, 0.6), width: 1.2 }); line(cc, [[X - 4, plot.Y(q.lo)], [X + 4, plot.Y(q.lo)]], { color: alpha(C.ink2, 0.6), width: 1.2 }); line(cc, [[X - 4, plot.Y(q.hi)], [X + 4, plot.Y(q.hi)]], { color: alpha(C.ink2, 0.6), width: 1.2 }); } });
+    plot.cross(p.map(q => [q.x, q.y]), { color: C.ink, s: 4.5, width: 1.8 });
+    let out = null;
+    if (lines) {
+      const ext = l => { const m = (l.y2 - l.y1) / (l.x2 - l.x1); return [[plot.xmin, l.y1 + m * (plot.xmin - l.x1)], [plot.xmax, l.y1 + m * (plot.xmax - l.x1)]]; };
+      plot.curve(ext(lines.worst), { color: C.red, width: 1.6, dash: [7, 5] });
+      plot.curve(ext(lines.best), { color: C.blue, width: 2.2 });
+      // gradient triangle on the best line: as large as possible
+      const b = lines.best, xa = plot.xmin + (plot.xmax - plot.xmin) * 0.12, xb = plot.xmin + (plot.xmax - plot.xmin) * 0.88, ya = lineVal(b, xa), yb = lineVal(b, xb);
+      plot.curve([[xa, ya], [xb, ya], [xb, yb]], { color: alpha(C.blue, 0.6), width: 1, dash: [3, 4] });
+      plot.label(( xa + xb) / 2, ya, `Δx = ${num(xb - xa, 3)}`, { dy: (yb > ya ? 12 : -12), align: 'center', size: 11, color: C.blue });
+      plot.label(xb, (ya + yb) / 2, `Δy = ${num(yb - ya, 3)}`, { dx: -6, align: 'right', size: 11, color: C.blue });
+      for (const k of ['best', 'worst']) for (const e of [1, 2]) handle(c, plot.X(lines[k]['x' + e]), plot.Y(lines[k]['y' + e]), k === 'best' ? C.blue : C.red, which === k);
+      const mB = (b.y2 - b.y1) / (b.x2 - b.x1), cB = b.y1 - mB * b.x1, w = lines.worst, mW = (w.y2 - w.y1) / (w.x2 - w.x1), cW = w.y1 - mW * w.x1;
+      out = { mB, cB, mW, cW, vB: R.result.from(mB, cB), vW: R.result.from(mW, cW) };
+    } else if (p.length) rich(c, 'press “Draw lines”', plot.x0 + plot.pw / 2, plot.y0 + 18, { size: 12, color: C.muted, align: 'center' });
+    // checklist + result (DOM, only when something changed)
+    const rs = sorted(), full = rs.filter(r => r.r.length >= R.reps), span = rs.length ? (rs[rs.length - 1].iv - rs[0].iv) : 0;
+    const anomLeft = rs.some(r => { const a = r.r.filter(x => !x.off).map(x => x.v), md = median(r.r.map(x => x.v)); return a.some(v => Math.abs(v - md) > R.anom * Math.abs(md)); });
+    const anyAnom = rs.some(r => { const md = median(r.r.map(x => x.v)); return r.r.some(x => Math.abs(x.v - md) > R.anom * Math.abs(md)); });
+    const f = lsq(p.map(q => [q.x, q.y]));
+    const yr = p.length ? (Math.max(...p.map(q => q.y)) - Math.min(...p.map(q => q.y))) || 1 : 1;
+    const bestOK = out && f && Math.abs(out.mB - f.m) <= 0.04 * Math.abs(f.m) && Math.abs((out.mB * (p[0].x + p[p.length - 1].x) / 2 + out.cB) - (f.m * (p[0].x + p[p.length - 1].x) / 2 + f.c)) < 0.04 * yr;
+    const worstOK = out && Math.abs(out.mW - out.mB) > 0.005 * Math.abs(out.mB) && p.length > 1 && [p[0], p[p.length - 1]].every(q => { const yv = out.mW * q.x + out.cW, tol = Math.max(q.hi - q.lo, 0.02 * yr); return yv > q.lo - tol && yv < q.hi + tol; });
+    const valOK = out && isFinite(out.vB) && Math.abs(out.vB - R.result.accepted) <= R.result.tol * Math.abs(R.result.accepted);
+    const checks = [
+      [rs.length >= R.minRows, `At least ${R.minRows} values of ${R.iv.sym}`],
+      [span >= R.span, `Readings spread across the range (≥ ${R.spanTxt})`],
+      [rs.length > 0 && full.length === rs.length, `${R.reps} repeat readings for every value`],
+      [rs.length > 0 && !anomLeft, anyAnom ? 'Anomalous reading spotted and rejected' : 'No anomalous readings left in the means'],
+      ...(R.extraChecks ? R.extraChecks() : []),
+      [!!bestOK, 'Best-fit line balanced through the points'],
+      [!!worstOK, 'Worst acceptable line through the error bars'],
+      [!!valOK, `${R.result.name} within ${R.result.tol * 100}% of the true value`],
+    ];
+    const sig = JSON.stringify([checks.map(x => x[0]), out && [out.mB.toPrecision(3), out.mW.toPrecision(3)], p.length]);
+    if (sig !== last) {
+      last = sig;
+      const sc = checks.filter(x => x[0]).length;
+      chk.innerHTML = checks.map(([ok, t]) => `<div class="msn${ok ? ' ok' : ''}"><i>${ok ? '✓' : ''}</i><span>${t}</span></div>`).join('') + `<p class="key" style="margin-top:6px"><b>${sc} / ${checks.length}</b> marks</p>`;
+      if (out) {
+        const unc = Math.abs(out.vB - out.vW) / Math.abs(out.vB) * 100;
+        res.innerHTML = `<div class="gwork">gradient = Δy ÷ Δx = <b>${num(out.mB, 3)}</b> ${R.gunit || ''}<br>intercept = <b>${num(out.cB, 3)}</b><br>${R.result.how(out.mB, out.cB)}<br><span class="big">${R.result.name} = ${R.result.fmt(out.vB)} ± ${fix(unc, 0)}%</span><br><span class="muted">worst line gives ${R.result.fmt(out.vW)}, so % uncertainty = |best − worst| ÷ best × 100</span><br><span class="muted">true value in this simulation: ${R.result.fmt(R.result.accepted)} (${fix(Math.abs(out.vB - R.result.accepted) / Math.abs(R.result.accepted) * 100, 1)}% out)</span></div>`;
+      } else res.innerHTML = '';
+    }
+  }, [GS]);
+  return api;
+}
+
+/* ---------- Practical 1: simple pendulum → g ---------- */
+function mountPendulumG(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 1.25, minH: 380, maxH: 600, mobileAspect: 0.85 });
+  let l = 0.6, amp = 5, fast = false, run = null, sw = 0, msg = 'Drag the bob to set the length, then time 10 oscillations.';
+  const R = Results(P, L, {
+    iv: { h: 'l / m', sym: 'l', dp: 3 }, rd: { h: 't / s', dp: 2 }, demo: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], reps: 3, minRows: 6, span: 0.5, spanTxt: '0.50 m', anom: 0.05,
+    cols: [{ h: 'T / s', f: (x, m) => m / 10, dp: 3 }, { h: 'T² / s²', f: (x, m) => (m / 10) ** 2, dp: 3 }],
+    x: { h: 'l / m', f: x => x }, y: { h: 'T² / s²', f: (x, m) => (m / 10) ** 2 }, x0: 0, y0: 0,
+    start: 'Set a length and press <b>Time 10 oscillations</b>.', gunit: 's² m⁻¹', graphHint: 'Plot T² against l: it should be a straight line through the origin.',
+    result: { name: 'g', accepted: G, tol: 0.03, from: m => 4 * Math.PI ** 2 / m, how: m => `T² = (4π²/g) l, so g = 4π² ÷ gradient = 4π² ÷ ${num(m, 3)}`, fmt: v => `${fix(v, 2)} m s⁻²` },
+  });
+  const tTrue = () => 2 * Math.PI * Math.sqrt(l / G) * (1 + (amp * DEG) ** 2 / 16);
+  function start() {
+    if (run) return; if (R.count(l) >= 3) { msg = `Three readings done at ${fix(l, 3)} m: change the length.`; return; }
+    const n = Math.random() < 0.1 ? (Math.random() < 0.5 ? 9 : 11) : 10; // the odd miscount
+    run = { t: 0, T: tTrue(), n, reading: Math.round((n * tTrue() + gauss() * 0.06) * 100) / 100 };
+    msg = 'Start the stopwatch as the bob passes the fiducial marker, count 10 oscillations…';
+  }
+  const geo = () => { const W = S.w, H = S.h; const px = W * 0.42, py = 46, sc = (H - 120) / 1.2; return { W, H, px, py, sc }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(); return !run && Math.abs(x - g.px) < 40 && Math.abs(y - (g.py + l * g.sc)) < 40 ? 'bob' : null; }, move: (k, x, y) => { const g = geo(); l = clamp(Math.round((y - g.py) / g.sc / 0.05) * 0.05, 0.2, 1.2); } });
+  L.loop(dt => {
+    const c = S.begin(), C = Theme.c, g = geo();
+    let th = 0;
+    if (run) {
+      run.t += dt * (fast ? 14 : 5); th = amp * DEG * Math.cos(2 * Math.PI * run.t / run.T);
+      sw = run.t * run.reading / (run.n * run.T);
+      if (run.t >= run.n * run.T) { const k = R.add(l, run.reading); msg = `t = ${fix(run.reading, 2)} s recorded (reading ${k} of 3 at l = ${fix(l, 3)} m).` + (k === 3 ? ' Now change the length.' : ''); sw = run.reading; run = null; }
+    }
+    // stand + clamp
+    c.fillStyle = C.ink2; c.fillRect(g.px - 120, g.py - 14, 150, 10); c.fillRect(g.px - 126, g.py - 14, 8, g.H - g.py - 10); c.fillRect(g.px - 160, g.H - 28, 90, 10);
+    rrect(c, g.px - 12, g.py - 20, 24, 16, 3); c.fillStyle = C.muted; c.fill();
+    // metre rule
+    const rx = g.px + Math.min(130, g.W * 0.24);
+    c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(rx, g.py, 26, 1.2 * g.sc); c.strokeStyle = C.ink2; c.lineWidth = 1; c.strokeRect(rx + 0.5, g.py + 0.5, 25, 1.2 * g.sc);
+    for (let k = 0; k <= 120; k++) { const y = g.py + k / 100 * g.sc, L2 = k % 10 === 0 ? 12 : k % 5 === 0 ? 8 : 4; line(c, [[rx, y], [rx + L2, y]], { color: C.ink2, width: 1 }); if (k % 10 === 0) rich(c, String(k), rx + 14, y, { size: 9.5, mono: true, color: C.ink2, fit: false }); }
+    rich(c, 'cm', rx + 13, g.py - 8, { size: 9.5, color: C.muted, fit: false });
+    // length marker
+    line(c, [[g.px + 14, g.py + l * g.sc], [rx, g.py + l * g.sc]], { color: C.blue, width: 1, dash: [4, 4] });
+    // fiducial marker
+    line(c, [[g.px, g.py + l * g.sc + 22], [g.px, g.py + l * g.sc + 44]], { color: C.red, width: 2 }); rich(c, 'fiducial marker', g.px + 6, g.py + l * g.sc + 52, { size: 10.5, color: C.red });
+    // pendulum
+    const bx = g.px + Math.sin(th) * l * g.sc, by = g.py + Math.cos(th) * l * g.sc;
+    line(c, [[g.px, g.py], [bx, by]], { color: C.ink, width: 1.4 }); dot(c, bx, by, 10, C.orange, C.ink2);
+    if (!run) rich(c, '↕ drag', bx - 16, by, { size: 10.5, color: C.muted, align: 'right' });
+    rich(c, `l = ${fix(l, 3)} m`, 14, 18, { size: 14, w: 700, color: C.blue, mono: true });
+    rich(c, `amplitude ${amp}°${amp > 10 ? ': too big, T increases' : ''}`, 14, 40, { size: 11.5, color: amp > 10 ? C.red : C.muted });
+    stopwatch(c, g.W - 128, 14, fix(sw, 2) + ' s', !!run, run ? `oscillation ${Math.min(run.n, Math.floor(run.t / run.T) + 1)}` : 'stopwatch');
+    rich(c, msg, 14, g.H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Do the experiment');
+  const b = Btns(g1); Btn(b, 'Time 10 oscillations', start, 'pri');
+  Slider(g1, { id: 'pg-a', label: 'Amplitude', min: 2, max: 30, step: 1, value: amp, fmt: v => v + '°', oninput: v => amp = v });
+  Switch(g1, { label: 'Fast timing (skip the wait)', value: fast, onchange: v => fast = v });
+  Note(g1, 'Time <b>10</b> oscillations, not 1: the ±0.1 s reaction time becomes 1% instead of 10%. Start and stop as the bob passes the <b>fiducial marker</b> at the centre, where it moves fastest.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round((10 * 2 * Math.PI * Math.sqrt(x / G) * (1 + (amp * DEG) ** 2 / 16) + gauss() * 0.06) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique', list(['Measure <i>l</i> from the point of suspension to the <b>centre</b> of the bob, eye level with the rule (no parallax).', 'Keep the amplitude small (under 10°): the equation T = 2π√(l/g) only holds for small angles.', 'Time 10 oscillations from the fiducial marker; repeat 3 times and average. Reject an anomalous time (usually a miscount).', 'Use at least 6 lengths over 0.20–1.20 m. Plot T² against l: a straight line through the origin, gradient 4π²/g.'], true), 'wide');
+}
+
+/* ---------- Practical 2: capacitor discharge → C ---------- */
+function mountDischarge(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 1.5, minH: 340, maxH: 520, mobileAspect: 0.9 });
+  const E = 6.0, Rr = 100e3, Ct = 482e-6, tau = Rr * Ct;
+  let mode = 'idle', t = 0, V = 0, runNo = 0, done = new Set(), fast = false, msg = 'Charge the capacitor, then discharge it and read V at every 10 s.', flash = 0;
+  const R = Results(P, L, {
+    iv: { h: 't / s', sym: 't', dp: 0 }, rd: { h: 'V / V', dp: 2 }, demo: [0, 20, 40, 60, 80, 100, 120], reps: 3, minRows: 6, span: 60, spanTxt: '60 s', anom: 0.06,
+    cols: [{ h: 'ln(V / V)', f: (x, m) => Math.log(m), dp: 3 }],
+    x: { h: 't / s', f: x => x }, y: { h: 'ln(V / V)', f: (x, m) => Math.log(m) }, x0: 0,
+    start: 'Press <b>Charge</b>, then <b>Discharge</b>, and tap <b>Read V</b> as the stopwatch passes each 10 s.', gunit: 's⁻¹', graphHint: 'Plot ln V against t: a straight line with gradient −1/RC.',
+    result: { name: 'C', accepted: Ct * 1e6, tol: 0.05, from: m => -1 / (Rr * m) * 1e6, how: m => `ln V = ln V₀ − t/RC, so C = −1 ÷ (R × gradient) = −1 ÷ (100 × 10³ × ${num(m, 3)})`, fmt: v => `${fix(v, 0)} µF` },
+  });
+  function read() {
+    if (mode !== 'dis') { msg = 'Discharge the capacitor first.'; return; }
+    const mk = Math.round(t / 10) * 10;
+    if (Math.abs(t - mk) > 3) { msg = `Read at the 10 s marks: the stopwatch says ${fix(t, 1)} s.`; return; }
+    if (done.has(mk)) { msg = `You already read ${mk} s on this run.`; return; }
+    if (R.count(mk) >= 3) { msg = `Three readings already at ${mk} s.`; return; }
+    done.add(mk); const late = Math.abs(gauss()) * 0.35 + (Math.random() < 0.05 ? 6 : 0);
+    const v = Math.round(E * Math.exp(-(mk + late) / tau) * 100) / 100; R.add(mk, v); flash = 1; msg = `${mk} s: V = ${fix(v, 2)} V recorded.`;
+  }
+  L.on(document, 'keydown', e => { if (e.code === 'Space' && mode === 'dis' && document.activeElement && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); read(); } });
+  L.loop(dt => {
+    if (mode === 'chg') { V += (E - V) * Math.min(1, dt * 6); if (E - V < 0.005) { V = E; mode = 'ready'; msg = 'Charged to 6.00 V. Press Discharge to start the stopwatch.'; } }
+    if (mode === 'dis') { t += dt * (fast ? 12 : 5); V = E * Math.exp(-t / tau); if (t >= 125) { mode = 'idle'; msg = `Run ${runNo} finished. Charge again for the next repeat.`; } }
+    flash = Math.max(0, flash - dt * 3);
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, nar = W < 560;
+    // circuit layout
+    const x0 = W * 0.08, x1 = W * (nar ? 0.62 : 0.55), yT = H * 0.2, yB = H * 0.72, xm = (x0 + x1) / 2;
+    const wire = pts => line(c, pts, { color: C.ink2, width: 2 });
+    wire([[x0, yB], [x0, yT], [xm - 30, yT]]); wire([[xm + 30, yT], [x1, yT], [x1, yB], [x0, yB]]);
+    // battery
+    c.fillStyle = C.paper; c.fillRect(x0 - 14, (yT + yB) / 2 - 12, 28, 24); line(c, [[x0 - 14, (yT + yB) / 2 - 5], [x0 + 14, (yT + yB) / 2 - 5]], { color: C.ink, width: 2.5 }); line(c, [[x0 - 7, (yT + yB) / 2 + 5], [x0 + 7, (yT + yB) / 2 + 5]], { color: C.ink, width: 4 });
+    rich(c, '6.0 V', x0 - 18, (yT + yB) / 2, { size: 11, color: C.ink2, align: 'right' });
+    // two-way switch at top
+    const sx = xm, swOn = mode === 'chg' || mode === 'ready' ? 'A' : mode === 'dis' ? 'B' : '';
+    dot(c, sx - 30, yT, 3.5, C.ink2); dot(c, sx + 30, yT, 3.5, C.ink2); dot(c, sx, yT + 44, 3.5, C.ink2);
+    line(c, [[sx + 30, yT], [sx + (swOn === 'A' ? -30 : swOn === 'B' ? 0 : 20), swOn === 'B' ? yT + 44 : yT - (swOn ? 0 : 14)]], { color: C.orange, width: 2.6 });
+    rich(c, 'A', sx - 30, yT - 14, { size: 11, color: C.muted, align: 'center' }); rich(c, 'B', sx - 12, yT + 50, { size: 11, color: C.muted, align: 'center' });
+    // discharge path through R
+    wire([[sx, yT + 44], [sx, yB - 50]]); c.fillStyle = C.paper; c.fillRect(sx - 9, yB - 110, 18, 50); c.strokeStyle = C.ink; c.lineWidth = 2; c.strokeRect(sx - 9, yB - 110, 18, 50); wire([[sx, yB - 60], [sx, yB]]);
+    rich(c, 'R = 100 kΩ', sx + 14, yB - 85, { size: 11, color: C.ink2 });
+    // capacitor
+    c.fillStyle = C.paper; c.fillRect(x1 - 16, (yT + yB) / 2 - 8, 32, 16); line(c, [[x1 - 16, (yT + yB) / 2 - 5], [x1 + 16, (yT + yB) / 2 - 5]], { color: C.ink, width: 3 }); line(c, [[x1 - 16, (yT + yB) / 2 + 5], [x1 + 16, (yT + yB) / 2 + 5]], { color: C.ink, width: 3 });
+    rich(c, 'C = 470 µF', x1 + 20, (yT + yB) / 2 - 18, { size: 11, color: C.ink2 });
+    // voltmeter across C
+    const vx = x1 + (nar ? 40 : 70); wire([[x1, yT + 20], [vx, yT + 20], [vx, (yT + yB) / 2 - 18]]); wire([[x1, yB - 20], [vx, yB - 20], [vx, (yT + yB) / 2 + 18]]);
+    c.beginPath(); c.arc(vx, (yT + yB) / 2, 18, 0, TAU); c.fillStyle = C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); rich(c, 'V', vx, (yT + yB) / 2, { size: 14, w: 700, color: C.ink, align: 'center', fit: false });
+    meterBox(c, Math.min(W - 112, vx + 26), (yT + yB) / 2 - 17, 96, `${fix(V, 2)} V`, 'voltmeter', flash > 0 ? '#7CFC9A' : '#ffd479');
+    if (mode === 'dis') flowDots(c, [[x1, (yT + yB) / 2 - 8], [x1, yT], [sx + 30, yT], [sx, yT + 44], [sx, yB], [x1, yB], [x1, (yT + yB) / 2 + 8]], t * 0.02, 12, C.cyan, 2.2);
+    stopwatch(c, W - 128, 14, `${fix(mode === 'dis' ? t : 0, 1)} s`, mode === 'dis', runNo ? `run ${runNo}` : 'stopwatch');
+    // next mark cue
+    if (mode === 'dis') { const nx = Math.ceil((t - 3) / 10) * 10; rich(c, `next read: ${nx} s`, W - 72, 78, { size: 11.5, color: Math.abs(t - nx) <= 3 ? C.green : C.muted, w: 700, align: 'center' }); }
+    rich(c, msg, 14, H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Do the experiment');
+  const b = Btns(g1);
+  Btn(b, 'Charge', () => { if (mode === 'dis') return; mode = 'chg'; msg = 'Switch to A: charging…'; }, '');
+  Btn(b, 'Discharge', () => { if (mode !== 'ready') { msg = 'Charge it fully first.'; return; } mode = 'dis'; t = 0; runNo++; done = new Set(); msg = 'Switch to B: stopwatch started. Tap Read V at each 10 s.'; }, '');
+  Btn(b, 'Read V (space)', read, 'pri');
+  Switch(g1, { label: 'Fast stopwatch', value: fast, onchange: v => fast = v });
+  Note(g1, 'Each discharge is one repeat. Read the voltmeter as the stopwatch passes 0, 10, 20 … 120 s. Read late and you get an anomaly.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => R.fill(x => Math.round(E * Math.exp(-(x + Math.abs(gauss()) * 0.35) / tau) * 100) / 100)); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique', list(['Charge the capacitor fully (switch to A), then switch to B and start the stopwatch at the same moment.', 'Read V every 10 s; three discharges give three repeats at each time.', 'V = V₀e<sup>−t/RC</sup>, so ln V = ln V₀ − t/RC. Plot ln V against t: gradient = −1/RC.', 'Use a large RC (tens of seconds) so the readings can be taken by hand; a data logger is better for short time constants.'], true), 'wide');
+}
+
+/* ---------- Practical 3: γ-radiation and the inverse-square law ---------- */
+function mountGammaISL(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 300, maxH: 420, mobileAspect: 1.0 });
+  const d0 = 0.020, k = 0.92;
+  let d = 0.1, bg = null, mode = 'idle', tc = 0, N = 0, target = 0, fast = false, msg = 'Measure the background count first, then drag the GM tube.', rays = [], bgMode = false;
+  const rate = x => k / (x + d0) ** 2;
+  const R = Results(P, L, {
+    iv: { h: 'd / m', sym: 'd', dp: 3 }, rd: { h: 'N', dp: 0 }, demo: [0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.3], reps: 3, minRows: 6, span: 0.15, spanTxt: '0.15 m', anom: 0.25,
+    cols: [{ h: 'C / s⁻¹', f: (x, m) => (m - (bg || 0)) / 60, dp: 2 }, { h: '1/√C / s^½', f: (x, m) => 1 / Math.sqrt(Math.max(1e-6, (m - (bg || 0)) / 60)), dp: 3 }],
+    x: { h: 'd / m', f: x => x }, y: { h: '1/√C / s^½', f: (x, m) => 1 / Math.sqrt(Math.max(1e-6, (m - (bg || 0)) / 60)) }, x0: -0.03, y0: 0,
+    start: 'Count for 60 s at each distance (N = counts in 60 s). C is the count rate corrected for background.', graphHint: 'Plot 1/√C against d: a straight line. Where it cuts the d-axis is −d₀, how far the source sits behind the front of its holder.',
+    extraChecks: () => [[bg != null, 'Background count measured and subtracted']],
+    result: { name: 'd₀', accepted: d0 * 1000, tol: 0.25, from: (m, c) => c / m * 1000, how: (m, c) => `C = k/(d + d₀)², so 1/√C = (d + d₀)/√k. d₀ = intercept ÷ gradient = ${num(c, 3)} ÷ ${num(m, 3)}`, fmt: v => `${fix(v, 1)} mm` },
+  });
+  function count(back) {
+    if (mode !== 'idle') return;
+    if (!back && R.count(d) >= 3) { msg = `Three counts at ${fix(d, 3)} m: move the tube.`; return; }
+    bgMode = back; mode = 'count'; tc = 0; N = 0; target = poisson(60 * ((back ? 0 : rate(d)) + 0.45));
+    msg = back ? 'Source back in its lead box: counting background for 60 s…' : `Counting for 60 s at d = ${fix(d, 3)} m…`;
+  }
+  const geo = () => { const W = S.w, H = S.h; const x0 = W * 0.12, sc = (W * 0.8) / 0.35, y = H * 0.55; return { W, H, x0, sc, y }; };
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = geo(), tx = g.x0 + d * g.sc; return mode === 'idle' && x > tx - 20 && x < tx + 90 && Math.abs(y - g.y) < 40 ? 'tube' : null; }, move: (kk, x) => { const g = geo(); d = clamp(Math.round((x - g.x0) / g.sc / 0.025) * 0.025, 0.05, 0.3); } });
+  L.loop(dt => {
+    const g = geo(), c = S.begin(), C = Theme.c;
+    if (mode === 'count') { tc += dt * (fast ? 40 : 15); N = Math.min(target, Math.round(target * tc / 60)); if (Math.random() < dt * 40) rays.push({ s: 0, a: rand(-0.25, 0.25) }); if (tc >= 60) { N = target; mode = 'idle'; if (bgMode) { bg = target; R.refresh(); msg = `Background = ${bg} counts per 60 s (${fix(bg / 60, 2)} s⁻¹). Now drag the tube and count.`; } else { const n2 = R.add(d, target); msg = `N = ${target} in 60 s (count ${n2} of 3 at ${fix(d, 3)} m).`; } } }
+    for (const r of rays) r.s += dt * 3; rays = rays.filter(r => r.s < 1);
+    // bench + rule
+    c.fillStyle = Theme.isDark() ? '#5a4a2a' : '#f2dfa8'; c.fillRect(g.x0 - 20, g.y + 34, 0.36 * g.sc + 30, 24); c.strokeStyle = C.ink2; c.strokeRect(g.x0 - 19.5, g.y + 34.5, 0.36 * g.sc + 29, 23);
+    for (let kk = 0; kk <= 35; kk++) { const x = g.x0 + kk / 100 * g.sc; line(c, [[x, g.y + 34], [x, g.y + 34 + (kk % 5 ? 6 : 12)]], { color: C.ink2, width: 1 }); if (kk % 5 === 0) rich(c, String(kk), x, g.y + 52, { size: 9.5, mono: true, color: C.ink2, align: 'center', fit: false }); }
+    rich(c, 'cm', g.x0 + 0.355 * g.sc, g.y + 52, { size: 9.5, color: C.muted, fit: false });
+    // source holder (lead castle) with source recessed
+    rrect(c, g.x0 - 44, g.y - 30, 44, 60, 4); c.fillStyle = '#6b7280'; c.fill();
+    const srcIn = !(mode === 'count' && bgMode);
+    if (srcIn) { dot(c, g.x0 - d0 * g.sc, g.y, 6, '#ffd400', C.ink); rich(c, '☢', g.x0 - 22, g.y - 42, { size: 14, color: C.orange, align: 'center' }); }
+    else rich(c, 'source in lead box', g.x0 - 22, g.y - 42, { size: 10.5, color: C.muted, align: 'center' });
+    rich(c, 'γ source', g.x0 - 22, g.y + 70, { size: 10.5, color: C.ink2, align: 'center' });
+    // GM tube on carriage
+    const tx = g.x0 + d * g.sc;
+    rrect(c, tx, g.y - 12, 86, 24, 6); c.fillStyle = C.ink2; c.fill(); c.fillStyle = '#c7cdd6'; c.fillRect(tx, g.y - 9, 5, 18);
+    line(c, [[tx, g.y + 12], [tx, g.y + 34]], { color: C.blue, width: 1.5, dash: [3, 3] });
+    rich(c, mode === 'idle' ? 'GM tube ↔ drag' : 'GM tube', tx + 43, g.y - 24, { size: 10.5, color: C.ink2, align: 'center' });
+    rich(c, `d = ${fix(d, 3)} m`, 14, 18, { size: 14, w: 700, color: C.blue, mono: true });
+    if (mode === 'count' && srcIn) for (const r of rays) { const L2 = (tx - (g.x0 - d0 * g.sc)) * r.s; line(c, [[g.x0 - d0 * g.sc + L2 * Math.cos(r.a), g.y + L2 * Math.sin(r.a)], [g.x0 - d0 * g.sc + (L2 + 12) * Math.cos(r.a), g.y + (L2 + 12) * Math.sin(r.a)]], { color: alpha(C.violet, 0.8), width: 1.5 }); }
+    // scaler
+    meterBox(c, g.W - 140, 12, 124, `${String(N).padStart(5, '0')}`, `scaler · ${fix(mode === 'count' ? tc : 0, 0)} / 60 s`, mode === 'count' ? '#7CFC9A' : '#ffd479');
+    if (bg != null) rich(c, `background ${bg} per 60 s`, g.W - 78, 76, { size: 10.5, color: C.muted, align: 'center' });
+    rich(c, msg, 14, g.H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Do the experiment');
+  const b = Btns(g1); Btn(b, 'Measure background', () => count(true)); Btn(b, 'Count for 60 s', () => count(false), 'pri');
+  Switch(g1, { label: 'Fast counting', value: fast, onchange: v => fast = v });
+  Note(g1, 'Radioactive decay is random, so counts vary even when nothing changes. Longer counts give a smaller percentage uncertainty (about 1/√N).');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { if (bg == null) { bg = poisson(27); R.refresh(); } R.fill(x => poisson(60 * (rate(x) + 0.45))); }); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and safety', list(['Measure the background count (source away) and subtract it from every count.', 'Handle the source with <b>tongs</b>, never point it at anyone, keep your distance and return it to its lead box straight after.', 'Count for 60 s at each distance and repeat. If C = k/(d + d₀)², then 1/√C = d/√k + d₀/√k: a straight line.', 'The source sits a small distance d₀ inside its holder, so the true distance is d + d₀. The graph gives d₀ without needing to see it.'], true), 'wide');
+}
+
+/* ---------- Practical 4: current balance → B ---------- */
+function mountCurrentBalance(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 1.55, minH: 320, maxH: 480, mobileAspect: 0.95 });
+  const B = 0.085, Lw = 0.05, M0 = 152.37;
+  let I = 1.0, tare = 0, on = false, settle = 0, shown = M0, msg = 'Zero the balance with no current, set I, then switch on and read.', fast = false;
+  const dm = cur => B * cur * Lw / G * 1000; // grams
+  const R = Results(P, L, {
+    iv: { h: 'I / A', sym: 'I', dp: 2 }, rd: { h: 'Δm / g', dp: 2 }, demo: [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4], reps: 3, minRows: 6, span: 2.5, spanTxt: '2.5 A', anom: 0.08,
+    cols: [{ h: 'F / mN', f: (x, m) => m / 1000 * G * 1000, dp: 2 }],
+    x: { h: 'I / A', f: x => x }, y: { h: 'F / mN', f: (x, m) => m * G }, x0: 0, y0: 0,
+    start: 'Zero the balance first, then read Δm at each current.', gunit: 'mN A⁻¹', graphHint: 'F = BIL, so a graph of F against I is a straight line through the origin with gradient BL.',
+    extraChecks: () => [[tare !== 0, 'Balance zeroed before the readings']],
+    result: { name: 'B', accepted: B * 1000, tol: 0.04, from: m => m / 1000 / Lw * 1000, how: m => `F = BIL, so B = gradient ÷ L = ${num(m / 1000, 3)} N A⁻¹ ÷ 0.050 m`, fmt: v => `${fix(v, 1)} mT` },
+  });
+  function readNow() {
+    if (on) return; if (R.count(I) >= 3) { msg = `Three readings at ${fix(I, 2)} A: change the current.`; return; }
+    on = true; settle = 0; msg = 'Current on: waiting for the reading to settle…';
+  }
+  L.loop(dt => {
+    if (on) { settle += dt * (fast ? 4 : 1.5); if (settle >= 1) { const extra = Math.random() < 0.07 ? 0.15 : 0; const v = Math.round((M0 - tare + dm(I) + gauss() * 0.006 + extra) * 100) / 100; const n = R.add(I, v); msg = `Δm = ${fix(v, 2)} g recorded (${n} of 3 at ${fix(I, 2)} A). Current off so the wire doesn’t heat up.`; on = false; } }
+    const target = M0 - tare + (on ? dm(I) * Math.min(1, settle * 1.3) : 0) + (on ? Math.sin(settle * 30) * 0.02 * (1 - settle) : 0); shown += (target - shown) * Math.min(1, dt * 10);
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cx = W * 0.4, by = H * 0.68;
+    // balance
+    rrect(c, cx - 110, by, 220, 60, 10); c.fillStyle = Theme.isDark() ? '#3a3f4a' : '#d9dde3'; c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 1.2; c.stroke();
+    c.fillStyle = C.ink2; c.fillRect(cx - 80, by - 8, 160, 8);
+    meterBox(c, cx - 60, by + 14, 120, `${fix(shown, 2)} g`, null, '#7CFC9A');
+    rich(c, 'top-pan balance', cx, by + 74, { size: 10.5, color: C.muted, align: 'center' });
+    // U magnet on pan
+    const mw = 120, mh = 80, mx = cx - mw / 2, my = by - 8 - mh;
+    c.fillStyle = '#8b95a1'; c.fillRect(mx, my + mh - 16, mw, 16);
+    c.fillStyle = '#e5484d'; c.fillRect(mx, my, 26, mh - 16); c.fillStyle = '#3e63dd'; c.fillRect(mx + mw - 26, my, 26, mh - 16);
+    rich(c, 'N', mx + 13, my + 16, { size: 12, w: 700, color: '#fff', align: 'center', fit: false }); rich(c, 'S', mx + mw - 13, my + 16, { size: 12, w: 700, color: '#fff', align: 'center', fit: false });
+    // wire into the page between the poles (end-on view) held by a clamp
+    const wy = my + 26; c.beginPath(); c.arc(cx, wy, 8, 0, TAU); c.fillStyle = on ? '#ffb347' : C.paper; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke();
+    if (on) { dot(c, cx, wy, 2.5, C.ink); } else { line(c, [[cx - 4, wy - 4], [cx + 4, wy + 4]], { color: C.ink, width: 1.5 }); line(c, [[cx + 4, wy - 4], [cx - 4, wy + 4]], { color: C.ink, width: 1.5 }); }
+    line(c, [[cx, wy - 8], [cx, 30]], { color: C.ink2, width: 3 }); c.fillStyle = C.ink2; c.fillRect(cx - 50, 22, 100, 10); rich(c, 'clamped wire (L = 5.0 cm in the field)', cx + 10, 48, { size: 10.5, color: C.muted });
+    if (on && settle > 0.2) { arrow(c, cx + 18, wy, cx + 18, wy - 34, { color: C.green, width: 2.4, head: 8 }); rich(c, 'force on wire', cx + 26, wy - 30, { size: 10.5, color: C.green, w: 700 }); arrow(c, cx - 70, my + 30, cx - 70, my + 64, { color: C.red, width: 2.4, head: 8 }); rich(c, 'equal and opposite force on magnet → reading rises', cx - 78, my + 76, { size: 10.5, color: C.red, w: 700, align: 'right' }); }
+    // supply, rheostat, ammeter
+    const ax = W * 0.78;
+    meterBox(c, ax - 50, 60, 100, `${fix(on ? I : 0, 2)} A`, 'ammeter', on ? '#7CFC9A' : '#ffd479');
+    rrect(c, ax - 50, 140, 100, 36, 6); c.fillStyle = alpha(C.ink2, 0.15); c.fill(); c.strokeStyle = C.ink2; c.stroke(); rich(c, 'rheostat', ax, 158, { size: 11, color: C.ink2, align: 'center' });
+    const sx = ax - 46 + 92 * (I - 0.5) / 3.5; c.fillStyle = C.orange; c.fillRect(sx - 3, 134, 6, 48);
+    rrect(c, ax - 50, 210, 100, 40, 6); c.fillStyle = alpha(C.ink2, 0.15); c.fill(); c.strokeStyle = C.ink2; c.stroke(); rich(c, 'd.c. supply', ax, 230, { size: 11, color: C.ink2, align: 'center' });
+    line(c, [[cx + 50, 27], [ax, 27], [ax, 60]], { color: on ? C.orange : C.ink2, width: 1.6 }); line(c, [[ax, 112], [ax, 134]], { color: on ? C.orange : C.ink2, width: 1.6 }); line(c, [[ax, 182], [ax, 210]], { color: on ? C.orange : C.ink2, width: 1.6 });
+    rich(c, msg, 14, H - 14, { size: 12, color: C.ink, bg: alpha(C.paper, 0.85) });
+  }, [S]);
+  const g1 = Group(P.side, 'Do the experiment');
+  const b = Btns(g1); Btn(b, 'Zero (tare) balance', () => { if (on) return; tare = M0; shown = M0; msg = 'Balance reads 0.00 g with the magnet on it. Now set I and switch on.'; }); Btn(b, 'Switch on & read', readNow, 'pri');
+  Slider(g1, { id: 'cb-i', label: 'Current (rheostat)', min: 0.5, max: 4, step: 0.5, value: I, fmt: v => fix(v, 2) + ' A', oninput: v => I = v });
+  Switch(g1, { label: 'Fast settling', value: fast, onchange: v => fast = v });
+  Note(g1, 'The force on the wire is upward; by Newton’s third law the magnet is pushed down, so the balance reading rises by Δm. F = Δm × g.');
+  const g2 = Group(P.side, 'Short on time?'); const b2 = Btns(g2); Btn(b2, 'Fill in the rest for me', () => { tare = M0; R.fill(x => Math.round((dm(x) + gauss() * 0.006) * 100) / 100); }); Btn(b2, 'Clear table', () => R.clear());
+  Card(P.below, 'Method and technique', list(['Zero the balance with the magnet on it and no current.', 'Measure the length of wire in the field, L, with a rule.', 'For each current, switch on, read Δm, switch off (so the wire doesn’t heat up and change resistance). Repeat 3 times.', 'Convert to newtons: F = (Δm / 1000) × 9.81. Plot F against I: gradient = BL, so B = gradient ÷ L.', 'Reverse the current: the reading falls by the same amount, confirming the force reverses.'], true), 'wide');
+}
+
+/* ---------- Data analysis: linearise with logs ---------- */
+const DATA = [
+  { id: 'pend', n: 'Pendulum: T against l', xs: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2], f: x => 2.006 * Math.pow(x, 0.5), xh: 'l / m', yh: 'T / s', kind: 'power', k: 2.006, p: 0.5, dp: 3 },
+  { id: 'light', n: 'Light: intensity I against distance d', xs: [0.1, 0.15, 0.2, 0.25, 0.3, 0.4], f: x => 1.8 * Math.pow(x, -2), xh: 'd / m', yh: 'I / W m⁻²', kind: 'power', k: 1.8, p: -2, dp: 1 },
+  { id: 'cap', n: 'Capacitor: V against t', xs: [0, 20, 40, 60, 80, 100], f: x => 6 * Math.exp(-x / 48), xh: 't / s', yh: 'V / V', kind: 'exp', k: 6, p: -1 / 48, dp: 2 },
+  { id: 'abs', n: 'γ absorption: count rate C against lead thickness x', xs: [0, 5, 10, 15, 20, 25], f: x => 120 * Math.exp(-0.055 * x), xh: 'x / mm', yh: 'C / s⁻¹', kind: 'exp', k: 120, p: -0.055, dp: 1 },
+  { id: 'myst', n: 'Mystery: y against x', xs: [1, 2, 3, 4, 5, 6], f: x => 3.2 * Math.pow(x, 1.5), xh: 'x', yh: 'y', kind: 'power', k: 3.2, p: 1.5, dp: 2 },
+];
+function mountLogs(P, L) {
+  const S = L.stage(P.stageBox, { aspect: 1.5, minH: 320, maxH: 500, mobileAspect: 1.0 });
+  let ds = DATA[0], mode = 'lin', data = [], picked = false;
+  const gen = () => { data = ds.xs.map(x => [x, +(ds.f(x) * (1 + gauss() * 0.008)).toFixed(ds.dp)]); };
+  gen();
+  const tf = (x, y) => mode === 'lin' ? [x, y] : mode === 'ln' ? [x, Math.log(y)] : [Math.log10(x), Math.log10(y)];
+  L.loop(() => {
+    const c = S.begin(), C = Theme.c;
+    const pts = data.filter(([x, y]) => mode !== 'lg' || x > 0).map(([x, y]) => tf(x, y));
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const lab = mode === 'lin' ? [ds.xh, ds.yh] : mode === 'ln' ? [ds.xh, `ln(${ds.yh.split(' / ')[0]})`] : [`lg(${ds.xh.split(' / ')[0]})`, `lg(${ds.yh.split(' / ')[0]})`];
+    const pl = new Plot(S, { xmin: x0 - (x1 - x0) * 0.08, xmax: x1 + (x1 - x0) * 0.08, ymin: y0 - (y1 - y0) * 0.1, ymax: y1 + (y1 - y0) * 0.1, xlabel: lab[0], ylabel: lab[1], pad: { l: 60, r: 16, t: 14, b: 42 } });
+    pl.axes(); pl.cross(pts, { color: C.ink, s: 5, width: 2 });
+    if (picked) { const f = lsq(pts); pl.curve(x => f.m * x + f.c, { color: C.blue, width: 2 }); }
+  }, [S]);
+  const g = Group(P.side, 'Data set');
+  const sel = el('select', { class: 'sel' }, DATA.map(d => el('option', { value: d.id }, d.n))); g.append(sel);
+  sel.addEventListener('change', () => { ds = DATA.find(d => d.id === sel.value); gen(); picked = false; fb.innerHTML = ''; ans.hidden = true; tbl(); });
+  const g2 = Group(P.side, 'What will you plot?');
+  const sg = Seg(g2, { options: [['lin', 'y against x'], ['ln', 'ln y against x'], ['lg', 'lg y against lg x']], value: mode, onchange: v => { mode = v; picked = false; fb.innerHTML = ''; ans.hidden = true; tbl(); }, wrap: true });
+  const bb = Btns(g2); Btn(bb, 'This one is straight', () => {
+    const right = ds.kind === 'power' ? 'lg' : 'ln';
+    if (mode === right) { picked = true; fb.className = 'drill-fb ok'; fb.innerHTML = ds.kind === 'power' ? '✓ Straight, so it is a power law y = kxⁿ: lg y = n lg x + lg k. Gradient = n, intercept = lg k.' : '✓ Straight, so it is exponential y = Ae<sup>kx</sup>: ln y = kx + ln A. Gradient = k, intercept = ln A.'; ans.hidden = false; }
+    else { fb.className = 'drill-fb no'; fb.innerHTML = mode === 'lin' ? '✗ Look again: it curves. Try a log plot.' : `✗ Still curved. ${ds.kind === 'power' ? 'Exponentials go straight on ln y against x; this one doesn’t.' : 'Power laws go straight on lg y against lg x; this one doesn’t.'}`; }
+  }, 'pri');
+  const fb = el('div', { class: 'drill-fb' }); g2.append(fb);
+  const ans = el('div', { class: 'grp' }); ans.hidden = true; P.side.append(ans);
+  const inN = el('input', { class: 'num', type: 'text', inputmode: 'decimal', placeholder: 'gradient', 'aria-label': 'gradient' }), inK = el('input', { class: 'num', type: 'text', inputmode: 'decimal', placeholder: 'constant', 'aria-label': 'constant' });
+  const chkFb = el('div', { class: 'drill-fb' });
+  ans.append(el('div', { class: 'gh' }, 'Now read the line'), el('label', { class: 'ctl-head' }, 'Power n (or exponent k) = gradient'), inN, el('label', { class: 'ctl-head' }, 'Constant k (or A) from the intercept'), inK,
+    el('div', { class: 'btns' }, el('button', { class: 'btn pri', type: 'button', onclick: () => {
+      const pts = data.filter(([x]) => mode !== 'lg' || x > 0).map(([x, y]) => tf(x, y)), f = lsq(pts);
+      const n = parseNum(inN.value), kk = parseNum(inK.value), kTrue = ds.kind === 'power' ? Math.pow(10, f.c) : Math.exp(f.c);
+      const okN = Math.abs(n - f.m) <= Math.max(0.03 * Math.abs(f.m), 0.002), okK = Math.abs(kk - kTrue) <= 0.05 * Math.abs(kTrue);
+      chkFb.className = 'drill-fb ' + (okN && okK ? 'ok' : 'no');
+      chkFb.innerHTML = `${okN ? '✓' : '✗'} gradient = ${num(f.m, 3)}<br>${okK ? '✓' : '✗'} intercept = ${num(f.c, 3)}, so ${ds.kind === 'power' ? `k = 10<sup>${num(f.c, 3)}</sup>` : `A = e<sup>${num(f.c, 3)}</sup>`} = ${num(kTrue, 3)}`;
+    } }, 'Check')), chkFb);
+  const tb = el('div', { class: 'rtable' }); P.stageBox.append(el('div', { class: 'stage-missions' }, el('div', { class: 'gh' }, 'Processed data (3 d.p.)'), tb));
+  function tbl() {
+    const h = mode === 'lin' ? [ds.xh, ds.yh] : mode === 'ln' ? [ds.xh, ds.yh, `ln(${ds.yh.split(' / ')[0]})`] : [ds.xh, ds.yh, `lg(${ds.xh.split(' / ')[0]})`, `lg(${ds.yh.split(' / ')[0]})`];
+    tb.innerHTML = `<div class="tbl-wrap"><table class="tbl rt"><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr>${data.map(([x, y]) => `<tr><td>${x}</td><td>${y}</td>${mode === 'ln' ? `<td>${fix(Math.log(y), 3)}</td>` : mode === 'lg' ? `<td>${x > 0 ? fix(Math.log10(x), 3) : '—'}</td><td>${fix(Math.log10(y), 3)}</td>` : ''}</tr>`).join('')}</table></div>`;
+  }
+  tbl();
+  Card(P.below, 'Which graph gives a straight line?', tiles([
+    ['y = mx + c', 'Plot y against x. Gradient m, intercept c.'],
+    ['Power law: y = kxⁿ', 'Take logs: <b>lg y = n lg x + lg k</b>. Plot lg y against lg x: gradient = n, intercept = lg k, so k = 10<sup>intercept</sup>.'],
+    ['Exponential: y = Ae<sup>kx</sup>', 'Take natural logs: <b>ln y = kx + ln A</b>. Plot ln y against x: gradient = k, intercept = ln A, so A = e<sup>intercept</sup>.'],
+    ['Units in log columns', 'A log has no unit: head the column <b>lg(T / s)</b> or <b>ln(V / V)</b>, and give the values to 3 decimal places.'],
+  ]), 'wide');
+  Drill(P.below, { title: 'Data analysis drill', cls: 'wide', gens: [
+    () => ({ q: 'Data are thought to fit <b>y = kxⁿ</b>. Which graph gives a straight line?', options: ['lg y against lg x', 'ln y against x', 'y against x', 'y against 1/x'], correct: 0, why: 'lg y = n lg x + lg k: gradient n.' }),
+    () => ({ q: 'Data are thought to fit <b>N = N₀e<sup>−λt</sup></b>. Which graph gives a straight line?', options: ['ln N against t', 'lg N against lg t', 'N against t', 'N against 1/t'], correct: 0, why: 'ln N = ln N₀ − λt: gradient −λ.' }),
+    () => { const n = pick([0.5, 1.5, 2, -2, -1]); const c = +(Math.random() * 0.8 + 0.1).toFixed(2); return { q: `A graph of lg y against lg x has gradient <b>${n}</b> and intercept <b>${c}</b>. Find k in y = kxⁿ.`, a: Math.pow(10, c), unit: '', tol: 0.02, steps: [`intercept = lg k`, `k = 10^${c} = ${num(Math.pow(10, c), 3)}`] }; },
+    () => { const v = randi(20, 80) / 10, u = pick([0.1, 0.05, 0.2]); return { q: `A length is measured as <b>${v} ± ${u} cm</b>. What is its percentage uncertainty?`, a: u / v * 100, unit: '%', tol: 0.02, steps: [`% uncertainty = ${u} ÷ ${v} × 100 = ${fix(u / v * 100, 2)}%`] }; },
+    () => { const a = randi(1, 4), b = randi(1, 4); return { q: `x has an uncertainty of <b>${a}%</b> and y has <b>${b}%</b>. What is the percentage uncertainty in <b>x²y</b>?`, a: 2 * a + b, unit: '%', tol: 0.01, steps: [`powers multiply the % uncertainty; products add them`, `2 × ${a} + ${b} = ${2 * a + b}%`] }; },
+    () => { const t = randi(150, 250) / 10; return { q: `Ten oscillations take <b>${t} s</b>, timed with a reaction-time uncertainty of ±0.2 s. What is the percentage uncertainty in the period?`, a: 0.2 / t * 100, unit: '%', tol: 0.02, steps: [`the ±0.2 s is spread over 10 oscillations: same % as for the total`, `0.2 ÷ ${t} × 100 = ${fix(0.2 / t * 100, 2)}%`] }; },
+    () => ({ q: 'The best-fit gradient is 4.02 and the worst acceptable gradient is 4.30. What is the percentage uncertainty in the gradient?', a: 0.28 / 4.02 * 100, unit: '%', tol: 0.02, steps: ['|4.30 − 4.02| ÷ 4.02 × 100', '= 7.0%'] }),
+  ] });
+}
+
+topic({
+  id: 'practical', code: 'P', unit: 'A2 3', title: 'Practical Techniques', short: 'Practicals',
+  blurb: 'Do the practical without the hassle: set up the apparatus, take every reading yourself, reject anomalies, draw the lines and get the answer with its uncertainty.',
+  outcomes: [
+    ['P.1', 'choose a suitable range and number of readings, take repeat readings and use instruments to their resolution', 'pendulum'],
+    ['P.2', 'record results in a table with headings, units and consistent decimal places; identify and reject anomalous readings', 'pendulum'],
+    ['P.3', 'follow a time-dependent process with a stopwatch and meter (capacitor discharge)', 'discharge'],
+    ['P.4', 'correct count rates for background radiation and handle a radioactive source safely', 'gamma'],
+    ['P.5', 'use a balance and ammeter to measure a force on a current-carrying conductor (current balance)', 'balance'],
+    ['P.6', 'draw best-fit and worst acceptable lines and use the gradient and intercept to find a quantity and its uncertainty', 'pendulum'],
+  ],
+  labs: [
+    { id: 'pendulum', title: 'Pendulum → g', hint: 'T² against l', spec: ['P.1', 'P.2', 'P.6'], mount: mountPendulumG, noFill: true },
+    { id: 'discharge', title: 'Capacitor discharge → C', hint: 'ln V against t', spec: ['P.3', 'P.6'], mount: mountDischarge, noFill: true },
+    { id: 'gamma', title: 'γ inverse-square law', hint: '1/√C against d', spec: ['P.4', 'P.6'], mount: mountGammaISL, noFill: true },
+    { id: 'balance', title: 'Current balance → B', hint: 'F against I', spec: ['P.5', 'P.6'], mount: mountCurrentBalance, noFill: true },
+  ],
+  equations: [['T = 2\\pi\\sqrt{l/g}', 'T² = (4π²/g) l'], ['V = V_0 e^{-t/RC}', 'ln V = ln V₀ − t/RC'], ['C = k/(d + d_0)^2', '1/√C = (d + d₀)/√k'], ['F = BIL', 'F = Δm g'], ['\\% \\text{ uncertainty} = \\frac{|\\text{best} - \\text{worst}|}{\\text{best}} \\times 100', '']],
+  traps: ['Every column heading needs a quantity <b>and</b> unit: <b>t / s</b>, not just “time”.', 'Keep the same number of decimal places down a column, matching the instrument.', 'Time many oscillations, not one, to cut the percentage uncertainty.', 'Subtract the background count before processing radioactivity data.', 'Use a large gradient triangle: at least half the line.', 'Don’t force a line through the origin if the data don’t go there: an intercept can mean a systematic error.'],
+  notes: [
+    ['Tables', 'Independent variable first. Headings as quantity / unit. Repeat readings, then the mean, then processed columns. Same decimal places as the instrument resolution; processed values to the same number of significant figures as the data.'],
+    ['Anomalies', 'A reading far from its repeats or from the trend. Repeat it if you can; otherwise leave it out of the mean (and say so), and ignore it when drawing the line.'],
+    ['Graphs', 'Points cover more than half the grid; sensible scales (1, 2, 5); plot with crosses; error bars from half the range of the repeats; a best-fit line balanced through the points; a worst acceptable line that still passes through all the error bars.'],
+    ['Uncertainty', '% uncertainty in the gradient = |best − worst| ÷ best × 100. Products and quotients: add % uncertainties. Powers: multiply the % uncertainty by the power.'],
+  ],
+});
+topic({
+  id: 'analysis', code: 'D', unit: 'A2 3', title: 'Data Analysis', short: 'Data analysis',
+  blurb: 'Turn curves into straight lines: choose the right log plot, read the gradient and intercept, and find the constants.',
+  outcomes: [
+    ['D.1', 'linearise a power law y = kxⁿ by plotting lg y against lg x, and find n and k', 'logs'],
+    ['D.2', 'linearise an exponential y = Ae^{kx} by plotting ln y against x, and find k and A', 'logs'],
+    ['D.3', 'calculate percentage uncertainties and combine them', 'logs'],
+  ],
+  labs: [{ id: 'logs', title: 'Log graphs', hint: 'make it straight', spec: ['D.1', 'D.2', 'D.3'], mount: mountLogs, noFill: true }],
+  equations: [['y = kx^n \\Rightarrow \\lg y = n\\lg x + \\lg k', ''], ['y = Ae^{kx} \\Rightarrow \\ln y = kx + \\ln A', '']],
+  traps: ['Power law → lg y against lg x. Exponential → ln y against x. Don’t mix them up.', 'k = 10<sup>intercept</sup> for lg; A = e<sup>intercept</sup> for ln.', 'Read the intercept only where x (or lg x) is really zero: a false origin moves it.'],
+  notes: [
+    ['Power laws', 'y = kxⁿ. lg y = n lg x + lg k. Plot lg y against lg x: gradient n, intercept lg k.'],
+    ['Exponentials', 'y = Ae^{kx}. ln y = kx + ln A. Plot ln y against x: gradient k, intercept ln A. Decay: k is negative.'],
+    ['Combining uncertainties', 'Add % uncertainties for products and quotients; multiply by n for a power xⁿ; add absolute uncertainties for sums and differences.'],
+  ],
+});
+function tiles(items) { return `<div class="spec-tiles">${items.map(([h, b]) => `<div class="st"><b>${h}</b><p>${b}</p></div>`).join('')}</div>`; }
+})();
+
 /* ================= BCS Academy integration: units, pages and routing ================= */
 // BCS Academy owns the hash router, the global and unit bars, the theme and the footer. It calls route() for
 // #/physics/…, leave() whenever it shows anything else, and reads UNITS / stats() for the Physics subject page.
@@ -9030,6 +9861,7 @@ const UNITS = [
   { id: 'as2', no: 'AS 2', level: 'AS', title: 'Waves, Photons and Astronomy' },
   { id: 'a21', no: 'A2 1', level: 'A2', title: 'Deformation of Solids, Thermal Physics, Circular Motion, Oscillations and Atomic and Nuclear Physics', short: 'Solids, Thermal, Circular Motion, Oscillations and Nuclear' },
   { id: 'a22', no: 'A2 2', level: 'A2', title: 'Fields, Capacitors and Particle Physics' },
+  { id: 'a23', no: 'A2 3', level: 'A2', title: 'Practical Techniques and Data Analysis', short: 'Practicals and Data Analysis' },
 ];
 const unitById = id => UNITS.find(u => u.id === id);
 const unitOf = t => UNITS.find(u => u.no === t.unit);
@@ -9110,7 +9942,7 @@ function unitPage(u) {
 function slimHead(w, u, title, lead) { w.append(crumbs(uLink(u), title), el('header', { class: 'phead slim', html: `<div><h1>${title} <span class="muted">· ${u.no}</span></h1><p>${lead}</p></div>` })); }
 function specPage(u) {
   const w = page('spec', `Physics ${u.no} spec`), ticks = Store.get('ticks', {});
-  slimHead(w, u, 'Spec checklist', 'Tick each outcome once you could teach it. Wording follows the CCEA specification; check the official document for exact phrasing.');
+  slimHead(w, u, 'Spec checklist', u.id === 'a23' ? 'Tick each skill once you can do it. A2 3 is assessed by practical tasks and data analysis, so these are BCS Academy’s summary of the skills, not CCEA wording.' : 'Tick each outcome once you could teach it. Wording follows the CCEA specification; check the official document for exact phrasing.');
   const spec = el('div', { class: 'spec' }); w.append(spec);
   for (const t of topicsIn(u)) {
     const barI = el('i'), cnt = el('span', { class: 'mono muted cnt' });
@@ -9152,7 +9984,7 @@ function topicPage(t, labId) {
     if (t.equations) EqCard(topicCards, `Equations · ${t.code}`, t.equations);
     if (t.traps) Card(topicCards, 'Exam traps', list(t.traps), 'traps');
     const outs = Card(topicCards, 'Spec outcomes in this section', null, 'wide');
-    outs.append(el('p', { class: 'muted small' }, 'Wording follows the CCEA specification; check the official document for exact phrasing.'));
+    outs.append(el('p', { class: 'muted small' }, t.unit === 'A2 3' ? 'A2 3 is assessed by practical tasks (Booklet A) and data analysis (Booklet B), so these are BCS Academy’s summary of the skills it tests, not CCEA wording.' : 'Wording follows the CCEA specification; check the official document for exact phrasing.'));
     outs.append(el('dl', { class: 'ro outlist', html: t.outcomes.map(([c, x]) => `<dt class="mono">${c}</dt><dd>${x}</dd>`).join('') }));
     const i = TOPICS.indexOf(t), prev = TOPICS[i - 1], next = TOPICS[i + 1];
     const pager = el('div', { class: 'pager' });
