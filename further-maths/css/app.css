@@ -7,7 +7,7 @@
   --bg: #f5f5f7; --panel: #ffffff; --panel2: #f5f5f7; --ctl: rgba(118, 118, 128, .12); --ctl2: rgba(118, 118, 128, .2);
   --text: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7; --hair: rgba(0, 0, 0, .08);
   --accent: #0066cc; --accent-fill: #0071e3; --on-accent: #fff; --accent2: #5e5ce6;
-  --m-text: #0066cc; --m-fill: #0071e3; --m-on: #fff; --m-wash: rgba(0, 113, 227, .13); --f-text: #7a3fd8; --f-fill: #7a3fd8; --f-on: #fff; --f-wash: rgba(122, 63, 216, .14); --p-text: #b8520a; --p-fill: #b8520a; --p-on: #fff; --p-wash: rgba(184, 82, 10, .13);
+  --m-text: #0066cc; --m-fill: #0071e3; --m-on: #fff; --m-wash: rgba(0, 113, 227, .13); --f-text: #7a3fd8; --f-fill: #7a3fd8; --f-on: #fff; --f-wash: rgba(122, 63, 216, .14); --p-text: #b8520a; --p-fill: #b8520a; --p-on: #fff; --p-wash: rgba(184, 82, 10, .13); --b-text: #1d7a35; --b-fill: #248a3d; --b-on: #fff; --b-wash: rgba(36, 138, 61, .13);
   --good: #248a3d; --bad: #e30000; --warn: #b25000;
   --sim-bg: #ffffff; --grid: rgba(0, 0, 0, .06); --axis: #8e8e93; --fill: rgba(0, 122, 255, .13);
   --c1: #007aff; --c2: #ff2d55; --c3: #ff9500; --c4: #34c759;
@@ -26,7 +26,7 @@
     --bg: #000000; --panel: #1c1c1e; --panel2: #2c2c2e; --ctl: rgba(118, 118, 128, .24); --ctl2: rgba(118, 118, 128, .36);
     --text: #f5f5f7; --muted: #a1a1a6; --line: #424245; --hair: rgba(255, 255, 255, .1);
     --accent: #2997ff; --accent-fill: #0071e3; --on-accent: #fff; --accent2: #7d7aff;
-    --m-text: #2997ff; --m-fill: #0071e3; --m-on: #fff; --m-wash: rgba(10, 132, 255, .2); --f-text: #b77cff; --f-fill: #7a3fd8; --f-on: #fff; --f-wash: rgba(183, 124, 255, .2); --p-text: #ff9f0a; --p-fill: #ff9f0a; --p-on: #1d1d1f; --p-wash: rgba(255, 159, 10, .2);
+    --m-text: #2997ff; --m-fill: #0071e3; --m-on: #fff; --m-wash: rgba(10, 132, 255, .2); --f-text: #b77cff; --f-fill: #7a3fd8; --f-on: #fff; --f-wash: rgba(183, 124, 255, .2); --p-text: #ff9f0a; --p-fill: #ff9f0a; --p-on: #1d1d1f; --p-wash: rgba(255, 159, 10, .2); --b-text: #30d158; --b-fill: #30d158; --b-on: #0b2a12; --b-wash: rgba(48, 209, 88, .2);
     --good: #30d158; --bad: #ff453a; --warn: #ff9f0a;
     --sim-bg: #1c1c1e; --grid: rgba(255, 255, 255, .07); --axis: #8e8e93; --fill: rgba(10, 132, 255, .2);
     --c1: #0a84ff; --c2: #ff375f; --c3: #ff9f0a; --c4: #30d158;
@@ -39,7 +39,7 @@
   --bg: #000000; --panel: #1c1c1e; --panel2: #2c2c2e; --ctl: rgba(118, 118, 128, .24); --ctl2: rgba(118, 118, 128, .36);
   --text: #f5f5f7; --muted: #a1a1a6; --line: #424245; --hair: rgba(255, 255, 255, .1);
   --accent: #2997ff; --accent-fill: #0071e3; --on-accent: #fff; --accent2: #7d7aff;
-    --m-text: #2997ff; --m-fill: #0071e3; --m-on: #fff; --m-wash: rgba(10, 132, 255, .2); --f-text: #b77cff; --f-fill: #7a3fd8; --f-on: #fff; --f-wash: rgba(183, 124, 255, .2); --p-text: #ff9f0a; --p-fill: #ff9f0a; --p-on: #1d1d1f; --p-wash: rgba(255, 159, 10, .2);
+    --m-text: #2997ff; --m-fill: #0071e3; --m-on: #fff; --m-wash: rgba(10, 132, 255, .2); --f-text: #b77cff; --f-fill: #7a3fd8; --f-on: #fff; --f-wash: rgba(183, 124, 255, .2); --p-text: #ff9f0a; --p-fill: #ff9f0a; --p-on: #1d1d1f; --p-wash: rgba(255, 159, 10, .2); --b-text: #30d158; --b-fill: #30d158; --b-on: #0b2a12; --b-wash: rgba(48, 209, 88, .2);
     --good: #30d158; --bad: #ff453a; --warn: #ff9f0a;
   --sim-bg: #1c1c1e; --grid: rgba(255, 255, 255, .07); --axis: #8e8e93; --fill: rgba(10, 132, 255, .2);
   --c1: #0a84ff; --c2: #ff375f; --c3: #ff9f0a; --c4: #30d158;
@@ -56,6 +56,8 @@
   --grad: linear-gradient(100deg, #7a3fd8 0%, #bf5af2 55%, #ff375f 100%); --logo: linear-gradient(150deg, #a36bff, #7a3fd8); }
 :root[data-subject="physics"] { --accent: var(--p-text); --accent-fill: var(--p-fill); --on-accent: var(--p-on); --fill: var(--p-wash);
   --grad: linear-gradient(100deg, #d9480f 0%, #ff8a00 55%, #ff375f 100%); --logo: linear-gradient(150deg, #ffa53a, #e8590c); }
+:root[data-subject="biology"] { --accent: var(--b-text); --accent-fill: var(--b-fill); --on-accent: var(--b-on); --fill: var(--b-wash);
+  --grad: linear-gradient(100deg, #248a3d 0%, #34c759 50%, #30b0c7 100%); --logo: linear-gradient(150deg, #4cd964, #248a3d); }
 html[data-size="s"] { font-size: 14px; }
 html[data-size="l"] { font-size: 18px; }
 html[data-size="xl"] { font-size: 20px; }
@@ -292,6 +294,7 @@ a.card:hover { text-decoration: none; transform: translateY(-3px) scale(1.005); 
 .subj { --sc: var(--m-fill); --st: var(--m-text); display: flex; flex-direction: column; gap: 14px; padding: 24px; }
 .subj.s-further { --sc: var(--f-fill); --st: var(--f-text); }
 .subj.s-physics { --sc: var(--p-fill); --st: var(--p-text); }
+.subj.s-biology { --sc: var(--b-fill); --st: var(--b-text); }
 .subj-main { display: flex; align-items: center; gap: 16px; color: var(--text); }
 .subj-main:hover { text-decoration: none; }
 .subj-main > div { flex: 1; min-width: 0; }
@@ -751,6 +754,7 @@ body[data-route="calc"] .calc-fab, body[data-route="calc"] .calc-drawer, body[da
 }
 @media (max-width: 520px) { .brand-t { display: none; } }
 @media (max-width: 350px) { .top-in { padding: 0 10px; gap: 6px; } .cswitch a { padding: 4px 6px !important; } .nav a, .nav button.icon-btn { padding: 6px 5px; } }
+@media (max-width: 350px) { #nav .cswitch { gap: 0; } #nav .cswitch a { padding: 4px 3px !important; font-size: .7rem !important; letter-spacing: -.02em; } }
 
 /* ============ 21. Accessibility preferences ============ */
 @media (prefers-reduced-motion: reduce) {
@@ -783,3 +787,27 @@ body[data-route="calc"] .calc-fab, body[data-route="calc"] .calc-drawer, body[da
 .logo svg { display: block; }
 .acct-pill .acct-ico { display: none; }
 @media (max-width: 520px) { .nav #theme { display: none; } .acct-pill:not(.in) .acct-t { display: none; } .acct-pill:not(.in) .acct-ico { display: block; } .acct-pill:not(.in) { padding: 6px 7px !important; } }
+
+/* ---------- GCSE Biology simulations ---------- */
+.bio-h { font-weight: 700; font-size: 1rem; letter-spacing: -.01em; margin: .2em 0 .4em !important; }
+.sim-read .tbl.small, .notes .tbl.small, .bookc .tbl.small { font-size: .82rem; }
+.sim-read .tbl td.hl, .sim-read .tbl th.hl { background: var(--fill); border-left: 0; padding-left: 6px; }
+.sim-read .tbl td { padding: 3px 6px; }
+.sim-read .badm { color: var(--bad); font-weight: 600; }
+.sim-read ol.steps { padding-left: 1.3em; margin: .4em 0; }
+.sim-read ol.steps li { margin: .15em 0; transition: opacity .2s; }
+.sim-read ol.steps li.done { opacity: .55; text-decoration: line-through; text-decoration-color: var(--muted); }
+.sim-read ol.steps li.now { font-weight: 700; color: var(--accent); }
+.sim-read ol.steps li.todo { opacity: .7; }
+.sim-read .chip { display: inline-block; padding: 1px 7px; margin: 1px 0; border-radius: 99px; background: var(--ctl); font-size: .78rem; }
+.sim-read .chip.on { background: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
+.sim-ctrls .seg.bseg { display: flex; flex-wrap: wrap; width: 100%; }
+.sim-ctrls .seg.bseg button { flex: 1 1 auto; }
+.sim-ctrls .seg.bseg button:active { transform: scale(.96); transition: transform .08s ease-out; }
+.sim-ctrls .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.sim-ctrls .btnrow .btn:active { transform: scale(.96); transition: transform .08s ease-out; }
+.sim-ctrls .chkgrid { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.sim-stage canvas { touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; }
+.bio-pp { display: grid; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .sim-ctrls .seg.bseg button:active, .sim-ctrls .btnrow .btn:active { transform: none; } }
+.sim-ctrls .btnrow .btn { white-space: normal; text-align: left; max-width: 100%; }

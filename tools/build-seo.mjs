@@ -103,8 +103,10 @@ const SUBJ = {
     lead: 'Revision notes for every unit of CCEA GCE Further Mathematics: further pure, mechanics, statistics and discrete & decision maths, with full proofs.' },
   physics: { slug: 'physics', name: 'Physics', label: 'Physics', board: 'CCEA GCE Physics (2016)', app: '/#/physics', tint: 'p',
     lead: 'Revision notes for CCEA GCE Physics AS 1, AS 2, A2 1 and A2 2: key ideas, equations and common mistakes for every section, with live labs in the app.' },
+  biology: { slug: 'gcse-biology', name: 'GCSE Biology', label: 'Biology', board: 'CCEA GCSE Science (2017): Single and Double Award', app: '/#/biology', tint: 'b',
+    lead: 'Revision notes for the biology units of CCEA GCSE Science: Single Award Unit 1 and Double Award B1 and B2, learning outcome by learning outcome, each with an interactive simulation in the app.' },
 };
-const UNIT_ORDER = ['AS 1', 'AS 2', 'A2 1', 'A2 2'];
+const UNIT_ORDER = ['AS 1', 'AS 2', 'A2 1', 'A2 2', 'Single', 'B1', 'B2'];
 
 // stable slugs: once a page has a URL it keeps it, even if its title changes later (tools/seo/slugs.json)
 let SLUGS = {}; try { SLUGS = JSON.parse(fs.readFileSync(SLUGS_FILE, 'utf8')); } catch { }
@@ -117,7 +119,7 @@ function stableSlug(key, title, prefix) {
 }
 
 const units = []; // { subj, no, title, path, app, items: [...], groups, course? , phys? }
-for (const q of ['maths', 'further']) {
+for (const q of ['maths', 'further', 'biology']) {
   const ids = COURSE_ORDER.filter(id => COURSES[id].qual === q).sort((a, b) => UNIT_ORDER.indexOf(COURSES[a].unitNo) - UNIT_ORDER.indexOf(COURSES[b].unitNo));
   for (const id of ids) {
     const c = COURSES[id], upath = `/learn/${SUBJ[q].slug}/${unitSlug(c.unitNo)}/`;
@@ -152,8 +154,8 @@ function itemTitle(it, u) {
 /* ---------------- HTML shell ---------------- */
 const CSS = `:root{--bg:#f5f5f7;--panel:#fff;--panel2:#f5f5f7;--ctl:rgba(118,118,128,.12);--ctl2:rgba(118,118,128,.2);--text:#1d1d1f;--muted:#6e6e73;--line:#d2d2d7;--hair:rgba(0,0,0,.08);--accent:#0066cc;--fillc:#0071e3;--on:#fff;--fill:rgba(0,113,227,.13);--axis:#8e8e93;--c1:#007aff;--c2:#ff2d55;--c3:#ff9500;--c4:#34c759;--good:#248a3d;--warn:#b25000;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Inter,system-ui,"Segoe UI",Roboto,sans-serif;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--panel2:#2c2c2e;--ctl:rgba(118,118,128,.24);--ctl2:rgba(118,118,128,.36);--text:#f5f5f7;--muted:#a1a1a6;--line:#424245;--hair:rgba(255,255,255,.1);--accent:#2997ff;--fill:rgba(10,132,255,.2);--c1:#0a84ff;--c2:#ff375f;--c3:#ff9f0a;--c4:#30d158;--good:#30d158;--warn:#ff9f0a;color-scheme:dark}}
-.s-f{--accent:#7a3fd8;--fillc:#7a3fd8;--fill:rgba(122,63,216,.14)}.s-p{--accent:#b8520a;--fillc:#b8520a;--fill:rgba(184,82,10,.13)}
-@media (prefers-color-scheme:dark){.s-f{--accent:#b77cff;--fill:rgba(183,124,255,.2)}.s-p{--accent:#ff9f0a;--fillc:#ff9f0a;--on:#1d1d1f;--fill:rgba(255,159,10,.2)}}
+.s-f{--accent:#7a3fd8;--fillc:#7a3fd8;--fill:rgba(122,63,216,.14)}.s-p{--accent:#b8520a;--fillc:#b8520a;--fill:rgba(184,82,10,.13)}.s-b{--accent:#1d7a35;--fillc:#248a3d;--fill:rgba(36,138,61,.13)}
+@media (prefers-color-scheme:dark){.s-f{--accent:#b77cff;--fill:rgba(183,124,255,.2)}.s-p{--accent:#ff9f0a;--fillc:#ff9f0a;--on:#1d1d1f;--fill:rgba(255,159,10,.2)}.s-b{--accent:#30d158;--fillc:#30d158;--on:#0b2a12;--fill:rgba(48,209,88,.2)}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:var(--bg);color:var(--text);font:17px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-underline-offset:2px}a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
 :target,h2[id]{scroll-margin-top:64px}.skip{position:absolute;left:-999px;top:8px;background:var(--panel);padding:8px 14px;border-radius:10px;z-index:9}.skip:focus{left:8px}
@@ -222,9 +224,9 @@ ${[bc, ...ld].map(jsonld).join('\n')}
 ${body}
 </main>
 </div>
-<footer class="foot"><div class="foot-in"><p><b>${BRAND}</b> · free self-study guides to CCEA GCE Mathematics, Further Mathematics and Physics. Created by Ben Smith.</p>
+<footer class="foot"><div class="foot-in"><p><b>${BRAND}</b> · free self-study guides to CCEA GCE Mathematics, Further Mathematics and Physics, and GCSE Biology. Created by Ben Smith.</p>
 <p>Independent: not affiliated with or endorsed by CCEA. Learning outcomes are quoted from the CCEA specifications; check <a href="https://ccea.org.uk/">ccea.org.uk</a> for the latest version. Exam-style questions are BCS Academy originals, not CCEA past papers.</p>
-<p><a href="/learn/">All revision notes</a> · <a href="/learn/maths/">Maths</a> · <a href="/learn/further-maths/">Further Maths</a> · <a href="/learn/physics/">Physics</a> · <a href="/">Open BCS Academy</a></p></div></footer>
+<p><a href="/learn/">All revision notes</a> · <a href="/learn/maths/">Maths</a> · <a href="/learn/further-maths/">Further Maths</a> · <a href="/learn/physics/">Physics</a> · <a href="/learn/gcse-biology/">GCSE Biology</a> · <a href="/">Open BCS Academy</a></p></div></footer>
 </body>
 </html>
 `;
@@ -239,7 +241,7 @@ function content(html) {
 }
 const provider = { '@type': 'Organization', name: BRAND, url: SITE_URL + '/' };
 const crumbsFor = (u, extra) => [['Learn', '/learn/'], [SUBJ[u.subj].name, `/learn/${SUBJ[u.subj].slug}/`], [`${u.no}`, u.path], ...(extra ? [extra] : [])];
-const courseLd = u => ({ '@type': 'Course', name: `${SUBJ[u.subj].board.replace(/ \(\d{4}\)/, '')} ${u.no}: ${u.title}`, url: abs(u.path), provider, educationalLevel: u.no.startsWith('AS') ? 'AS level' : 'A2 level (A level)', inLanguage: 'en-GB' });
+const courseLd = u => ({ '@type': 'Course', name: `${SUBJ[u.subj].board.replace(/ \(\d{4}\)/, '')} ${u.no}: ${u.title}`, url: abs(u.path), provider, educationalLevel: u.subj === 'biology' ? 'GCSE' : u.no.startsWith('AS') ? 'AS level' : 'A2 level (A level)', inLanguage: 'en-GB' });
 
 /* ---------------- pages ---------------- */
 const pages = []; // { path, html }
@@ -249,7 +251,7 @@ function pointPage(u, it, i) {
   const { p, t } = it, c = u.course, prev = u.items[i - 1], next = u.items[i + 1], S = SUBJ[u.subj];
   const chapter = BOOK[p.id], notes = p.notes;
   const why = chapter ? (String(Array.isArray(chapter) ? chapter.join('') : chapter).match(/<div class="box why">([\s\S]*?)<\/div>/) || [])[1] : '';
-  const descSrc = plain(notes) || plain(why) || plain(t.blurb) || it.title;
+  const descSrc = u.subj === 'biology' ? `${p.code} ${p.title}. ${(p.covers && p.covers[0] && p.covers[0].text) || ''}` : (plain(notes) || plain(why) || plain(t.blurb) || it.title);
   const desc = clip(`${unitLabel(u)} revision: ${descSrc}`, 155);
   const sect = c.sections && t.section ? c.sections.find(s => s.id === t.section) : null;
   const outs = (p.covers || []).filter(o => o && o.text);
@@ -265,7 +267,7 @@ ${chapter ? `<section aria-labelledby="ch"><h2 id="ch">Textbook chapter</h2><div
 ${sib.length ? `<h2>More in ${esc(t.code)} ${esc(t.title)}</h2><ul class="list card">${sib.map(x => `<li><a href="${x.path}"><span class="c">${esc(x.code)}</span><span class="t">${esc(x.title)}</span></a></li>`).join('')}</ul>` : ''}
 <nav class="pn" aria-label="Previous and next">${prev ? `<a href="${prev.path}" rel="prev"><span>Previous · ${esc(prev.code)}</span>${esc(prev.title)}</a>` : ''}${next ? `<a class="nx" href="${next.path}" rel="next"><span>Next · ${esc(next.code)}</span>${esc(next.title)}</a>` : ''}</nav>`;
   const ld = [{ '@context': 'https://schema.org', '@type': 'LearningResource', name: it.title, description: desc, url: abs(it.path), inLanguage: 'en-GB', isAccessibleForFree: true,
-    learningResourceType: ['Revision notes', 'Textbook chapter'], educationalLevel: u.no.startsWith('AS') ? 'AS level' : 'A2 level (A level)', provider, publisher: provider,
+    learningResourceType: ['Revision notes', 'Textbook chapter'], educationalLevel: u.subj === 'biology' ? 'GCSE' : u.no.startsWith('AS') ? 'AS level' : 'A2 level (A level)', provider, publisher: provider,
     author: { '@type': 'Person', name: 'Ben Smith' }, isPartOf: courseLd(u),
     ...(outs.length ? { teaches: outs.map(o => o.text.replace(/[;.]?( and)?$/, '')), educationalAlignment: outs.map(o => ({ '@type': 'AlignmentObject', alignmentType: 'teaches', educationalFramework: S.board, targetName: o.code, targetDescription: o.text.replace(/[;.]?( and)?$/, '') })) } : {}) }];
   add(it.path, page({ path: it.path, title: itemTitle(it, u), desc, subj: u.subj, crumbs: crumbsFor(u, [it.title, it.path]), body, ld, appHref: it.app }));
@@ -286,7 +288,7 @@ ${(t.traps || []).length ? `<section aria-labelledby="traps"><h2 id="traps">Comm
 ${(t.labs || []).length ? `<section aria-labelledby="labs"><h2 id="labs">Live labs for this section</h2><ul class="list card">${t.labs.map(l => `<li><a href="/#/physics/${t.id}/${l.id}"><span class="c">${esc(l.letter || '')}</span><span class="t">${esc(l.title)}<span class="d">${esc(l.hint || '')}${l.spec && l.spec.length ? ` · spec ${esc(l.spec.join(', '))}` : ''}</span></span></a></li>`).join('')}</ul></section>` : ''}
 <nav class="pn" aria-label="Previous and next">${prev ? `<a href="${prev.path}" rel="prev"><span>Previous · ${esc(prev.code)}</span>${esc(prev.title)}</a>` : ''}${next ? `<a class="nx" href="${next.path}" rel="next"><span>Next · ${esc(next.code)}</span>${esc(next.title)}</a>` : ''}</nav>`;
   const ld = [{ '@context': 'https://schema.org', '@type': 'LearningResource', name: `${t.code} ${t.title}`, description: desc, url: abs(it.path), inLanguage: 'en-GB', isAccessibleForFree: true,
-    learningResourceType: ['Revision notes', 'Simulation'], educationalLevel: u.no.startsWith('AS') ? 'AS level' : 'A2 level (A level)', provider, publisher: provider, author: { '@type': 'Person', name: 'Ben Smith' }, isPartOf: courseLd(u),
+    learningResourceType: ['Revision notes', 'Simulation'], educationalLevel: u.subj === 'biology' ? 'GCSE' : u.no.startsWith('AS') ? 'AS level' : 'A2 level (A level)', provider, publisher: provider, author: { '@type': 'Person', name: 'Ben Smith' }, isPartOf: courseLd(u),
     teaches: (t.outcomes || []).map(o => String(o[1]).replace(/[;.]?( and)?$/, '')),
     educationalAlignment: (t.outcomes || []).map(([code, text]) => ({ '@type': 'AlignmentObject', alignmentType: 'teaches', educationalFramework: S.board, targetName: code, targetDescription: String(text) })) }];
   add(it.path, page({ path: it.path, title: itemTitle(it, u), desc, subj: 'physics', crumbs: crumbsFor(u, [`${t.code} ${t.title}`, it.path]), body, ld, appHref: it.app }));
@@ -324,9 +326,10 @@ ${lists}
 
 function subjectPage(q) {
   const S = SUBJ[q], us = units.filter(u => u.subj === q), p = `/learn/${S.slug}/`;
-  const title = pickTitle([`CCEA A level ${S.label} revision notes · ${BRAND}`, `CCEA ${S.label} revision notes · ${BRAND}`]);
-  const desc = clip(`Free CCEA A level ${S.label} revision: ${S.lead.replace(/^Revision notes for /, '')}`, 155);
-  const body = `<p class="kicker">${esc(S.board)}</p><h1>CCEA A level ${esc(S.label)} revision</h1><p class="lead">${esc(S.lead)}</p>
+  const lv = q === 'biology' ? 'GCSE' : 'A level';
+  const title = pickTitle([`CCEA ${lv} ${S.label} revision notes · ${BRAND}`, `CCEA ${S.label} revision notes · ${BRAND}`]);
+  const desc = clip(`Free CCEA ${lv} ${S.label} revision: ${S.lead.replace(/^Revision notes for /, '')}`, 155);
+  const body = `<p class="kicker">${esc(S.board)}</p><h1>CCEA ${lv} ${esc(S.label)} revision</h1><p class="lead">${esc(S.lead)}</p>
 <div class="cta-row"><a class="cta" href="${S.app}">Open ${esc(S.label)} in ${BRAND}</a></div>
 <div class="grid">${us.map(u => `<a class="card" href="${u.path}"><b>${esc(u.no)}</b>${esc(u.title)}<span class="d" style="display:block;color:var(--muted);font-size:15px;margin-top:6px">${u.items.length} topics${u.course ? ' · ' + esc(clip(plain(u.course.tagline), 90)) : ''}</span></a>`).join('')}</div>
 ${us.map(u => `<h2><a href="${u.path}">${esc(S.label)} ${esc(u.no)}: ${esc(u.title)}</a></h2><ul class="list card">${u.items.map(x => `<li><a href="${x.path}"><span class="c">${esc(x.code)}</span><span class="t">${esc(x.title)}</span></a></li>`).join('')}</ul>`).join('\n')}`;
@@ -340,7 +343,7 @@ function indexPage() {
   const body = `<p class="kicker">Free revision for CCEA A level</p><h1>CCEA A level Maths, Further Maths and Physics revision</h1>
 <p class="lead">${BRAND} follows the CCEA specifications point by point: ${n} topic pages of notes, definitions and worked examples, and an app with drills, simulations, mock tests and a past-paper tracker.</p>
 <div class="cta-row"><a class="cta" href="/">Open ${BRAND}</a></div>
-${['maths', 'further', 'physics'].map(q => { const S = SUBJ[q]; return `<h2><a href="/learn/${S.slug}/">${esc(S.name)}</a></h2><p style="color:var(--muted);margin-top:0">${esc(S.lead)}</p><div class="grid">${units.filter(u => u.subj === q).map(u => `<a class="card s-${S.tint}" href="${u.path}"><b>${esc(u.no)}</b>${esc(u.title)}</a>`).join('')}</div>`; }).join('\n')}`;
+${['maths', 'further', 'physics', 'biology'].map(q => { const S = SUBJ[q]; return `<h2><a href="/learn/${S.slug}/">${esc(S.name)}</a></h2><p style="color:var(--muted);margin-top:0">${esc(S.lead)}</p><div class="grid">${units.filter(u => u.subj === q).map(u => `<a class="card s-${S.tint}" href="${u.path}"><b>${esc(u.no)}</b>${esc(u.title)}</a>`).join('')}</div>`; }).join('\n')}`;
   add(p, page({ path: p, title: `CCEA A level Maths, Further Maths & Physics revision · ${BRAND}`.length <= 60 ? `CCEA A level Maths, Further Maths & Physics revision · ${BRAND}` : `CCEA A level revision notes · ${BRAND}`,
     desc: `Free CCEA A level revision notes for Maths, Further Maths and Physics: every unit (AS 1, AS 2, A2 1, A2 2) point by point, with drills and past-paper tracking.`,
     crumbs: [['Learn', p]], body, type: 'website', appHref: '/',
@@ -348,7 +351,7 @@ ${['maths', 'further', 'physics'].map(q => { const S = SUBJ[q]; return `<h2><a h
 }
 
 for (const u of units) { u.items.forEach((it, i) => (it.kind === 'point' ? pointPage : physPage)(u, it, i)); unitPage(u); }
-for (const q of ['maths', 'further', 'physics']) subjectPage(q);
+for (const q of ['maths', 'further', 'physics', 'biology']) subjectPage(q);
 indexPage();
 
 /* ---------------- write ---------------- */

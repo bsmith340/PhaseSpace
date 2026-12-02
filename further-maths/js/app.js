@@ -69,11 +69,14 @@ const QUALS = {
       ['AS 3', 'Practical Techniques and Data Analysis', '2 × 1 h', '20% of AS · 8% of A level'],
       ['A2 1', 'Deformation of Solids, Thermal Physics, Circular Motion, Oscillations and Atomic and Nuclear Physics', '2 h', '24% of A level'], ['A2 2', 'Fields, Capacitors and Particle Physics', '2 h', '24% of A level'],
       ['A2 3', 'Practical Techniques and Data Analysis', '2 × 1 h', '12% of A level']] },
+  biology: { name: 'GCSE Biology', short: 'Biology', mini: 'Bio', board: 'CCEA GCSE Science (2017): Single and Double Award', color: 'var(--b-fill)', tag: 'Every biology spec point, simulation first.',
+    blurb: 'The biology units of CCEA GCSE Science, Single Award and Double Award, spec point by spec point. Every point has an interactive simulation you can touch, plus notes and endless drills.',
+    structure: [['Single', 'Single Award Unit 1: Biology', '1 h', '25% of the Single Award GCSE'], ['B1', 'Double Award Unit B1: Cells, Living Processes and Biodiversity', '1 h', '11% of the Double Award GCSE'], ['B2', 'Double Award Unit B2: Body Systems, Genetics, Microorganisms and Health', '1 h 15 min', '14% of the Double Award GCSE']] },
 };
-const SUBJECTS = ['maths', 'further', 'physics'];
-const SUBJ_ICON = { maths: '∫', further: 'ℂ', physics: '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="12" ry="6.5" transform="rotate(-30 16 16)" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="24.6" cy="10.2" r="2.8" fill="currentColor"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/></svg>' };
-const UNIT_RANK = ['AS 1', 'AS 2', 'A2 1', 'A2 2'];
-COURSE_ORDER.sort((x, y) => { const a = COURSES[x], b = COURSES[y]; return (a.qual === b.qual ? 0 : a.qual === 'maths' ? -1 : 1) || UNIT_RANK.indexOf(a.unitNo) - UNIT_RANK.indexOf(b.unitNo); });
+const SUBJECTS = ['maths', 'further', 'physics', 'biology'];
+const SUBJ_ICON = { biology: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M10 4c0 8 12 8 12 16s-12 8-12 8M22 4c0 8-12 8-12 16s12 8 12 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 8h8M12 24h8M14 12h4M14 20h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>', maths: '∫', further: 'ℂ', physics: '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="16" rx="12" ry="6.5" transform="rotate(-30 16 16)" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="24.6" cy="10.2" r="2.8" fill="currentColor"/><circle cx="16" cy="16" r="2.4" fill="currentColor"/></svg>' };
+const UNIT_RANK = ['AS 1', 'AS 2', 'A2 1', 'A2 2', 'Single', 'B1', 'B2'];
+COURSE_ORDER.sort((x, y) => { const a = COURSES[x], b = COURSES[y]; return (SUBJECTS.indexOf(a.qual) - SUBJECTS.indexOf(b.qual)) || UNIT_RANK.indexOf(a.unitNo) - UNIT_RANK.indexOf(b.unitNo); });
 const unitsOf = q => COURSE_ORDER.filter(id => COURSES[id].qual === q);
 const routeOf = c => (c.routes && PREFS.routes && PREFS.routes[c.id]) || '';
 const inRoute = (c, t) => !t || !t.section || !routeOf(c) || routeOf(c).includes(t.section);
@@ -158,9 +161,9 @@ function viewChooser() {
   const [ch, cl] = continueLink();
   const tool = ([h, i, t]) => `<a class="tool" href="${h}">${ico(i)}<span>${t}</span></a>`;
   mount(`${backupBanner()}<section class="chooser">
-    <p class="kicker">CCEA A level · Maths, Further Maths and Physics</p>
+    <p class="kicker">CCEA A level Maths, Further Maths and Physics · GCSE Biology</p>
     <h1><span class="grad">BCS Academy</span></h1>
-    <p class="lead">Every unit of all three subjects, every specification point, in order.</p>
+    <p class="lead">Every unit of all four subjects, every specification point, in order.</p>
     <div class="cta center"><a class="btn primary" href="${ch}">${cl} ${ico('chevron')}</a><a class="btn" href="#/about">Why I built this ${ico('chevron')}</a></div>
   </section>
   <section class="grid subjects">${SUBJECTS.map(subjectCard).join('')}</section>
@@ -174,7 +177,7 @@ function viewQual(k) {
   <div class="grid units">${k === 'physics' ? PHYS.UNITS.map(physUnitCard).join('') : unitsOf(k).map(unitCard).join('')}</div>
   <h2 class="sech">How it's assessed</h2>
   <div class="card"><table class="tbl"><tr><th>Unit</th><th>Content</th><th>Exam</th><th>Weighting</th></tr>${Q.structure.map(([u, c, e, w]) => `<tr><td><b>${u}</b></td><td>${c}</td><td>${e}</td><td>${w}</td></tr>`).join('')}</table>
-  <p class="muted small">From the "Specification at a glance" table of the ${esc(Q.board)} specification. ${k === 'further' ? 'In each applied unit you answer the questions from two sections: A and B, A and C, A and D, or C and D.' : k === 'physics' ? 'AS 3 and A2 3 assess practical techniques and data analysis. They have no unit of their own here: the virtual practicals in each section practise those skills.' : 'In each applied unit you answer every question in both sections (mechanics and statistics).'}</p></div>`);
+  <p class="muted small">From the "Specification at a glance" table of the ${esc(Q.board)} specification. ${k === 'further' ? 'In each applied unit you answer the questions from two sections: A and B, A and C, A and D, or C and D.' : k === 'physics' ? 'AS 3 and A2 3 assess practical techniques and data analysis. They have no unit of their own here: the virtual practicals in each section practise those skills.' : k === 'biology' ? 'Single Award students sit Unit 1 (plus chemistry, physics and practical units); Double Award students sit B1 and B2 (plus chemistry, physics and practical units). Both have Foundation and Higher Tiers; Higher Tier content is marked on every point. The prescribed practicals are included as points with their own simulations.' : 'In each applied unit you answer every question in both sections (mechanics and statistics).'}</p></div>`);
 }
 
 /* ---------- COURSE HOME ---------- */
@@ -188,8 +191,8 @@ function viewHome() {
   const pts = C.points, { a, c } = totals(pts), route = routeOf(C), mine = drillable(C);
   const read = pts.filter(p => isRead(p.id)).length, secure = pts.filter(p => mastery(p.id) >= 0.8).length;
   const nextRead = pts.find(p => !isRead(p.id) && inRoute(C, TP[p.topic])), weakest = mine.filter(p => st(p.id).a > 0).sort((x, y) => mastery(x.id) - mastery(y.id))[0];
-  const tiles = [['spec', 'spec', '#0a84ff', 'Specification', 'Every outcome, status and confidence'], ['book', 'book', '#ff9500', 'Textbook', C.qual === 'maths' ? `${pts.length} chapters, worked examples first` : `${pts.length} chapters with full ${C.sections ? 'derivations' : 'proofs'}`], ['drill', 'drill', '#ff2d55', 'Smart drill', 'Endless questions, weakest first'],
-    ['formulae', 'sigma', '#5e5ce6', 'Formula book', 'Every result, searchable'], ['papers', 'papers', '#34c759', 'Past papers', 'Official links, tracker, question bank'], ['sprint', 'sprint', '#ff9f0a', 'Sprint', `${PREFS.sprintN} timed mixed questions`]];
+  const tiles = [['spec', 'spec', '#0a84ff', 'Specification', 'Every outcome, status and confidence'], ['book', 'book', '#ff9500', 'Textbook', C.qual === 'biology' ? `${pts.length} spec points, one chapter each` : C.qual === 'maths' ? `${pts.length} chapters, worked examples first` : `${pts.length} chapters with full ${C.sections ? 'derivations' : 'proofs'}`], ['drill', 'drill', '#ff2d55', 'Smart drill', 'Endless questions, weakest first'],
+    ['formulae', 'sigma', '#5e5ce6', C.qual === 'biology' ? 'Equations' : 'Formula book', C.qual === 'biology' ? 'Every equation and calculation' : 'Every result, searchable'], ['papers', 'papers', '#34c759', 'Past papers', 'Official links, tracker, question bank'], ['sprint', 'sprint', '#ff9f0a', 'Sprint', `${PREFS.sprintN} timed mixed questions`]];
   // on a chosen route, list its sections first
   const order = route ? [...C.topics.filter(t => inRoute(C, t)), ...C.topics.filter(t => !inRoute(C, t))] : C.topics;
   const secs = C.sections && route ? [...C.sections.filter(s => route.includes(s.id)), ...C.sections.filter(s => !route.includes(s.id))] : C.sections;
@@ -226,8 +229,8 @@ function viewSpec() {
     <td><select data-conf="${p.id}">${['', 'Not started', 'Shaky', 'OK', 'Confident'].map(o => `<option ${DB.conf[p.id] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></td></tr>`; };
   mount(`${crumbs('Specification')}
   <header class="phead slim"><div><h1>${C.unit} — specification map</h1><p>Every topic and learning outcome for ${esc(C.board)}, linked to its chapter, simulation and drills. Only specification content is in this course.</p></div></header>
-  <div class="box notice"><b>Official wording.</b> Every learning outcome below is quoted from the ${esc(C.specRef)}. The codes (${C.topics[0].outcomes[0].code}, …) are BCS Academy labels — CCEA prints the bullets unnumbered. Next to each outcome are the chapters that cover it, so you can see that nothing is missing and nothing extra is included. Badges: ${['core', 'check'].map(k => `<span class="sbadge s-${k}">${STATUS[k][0]}</span> ${STATUS[k][1]}`).join(' · ')}.</div>
-  <div class="box"><b>Assessment.</b> ${esc(C.exam)}. ${esc(C.assumes || '')} Formulae provided in the exam are in the <a href="${C.sources[2].url}" target="_blank" rel="noopener">Mathematical Formulae and Tables</a> booklet — see the <a href="${cr('formulae')}">formula book</a> for what is given and what you must learn.</div>
+  <div class="box notice"><b>Official wording.</b> Every learning outcome below is quoted from the ${esc(C.specRef)}. ${C.qual === 'biology' ? 'The codes are CCEA’s own learning-outcome numbers; prescribed practicals CCEA prints without a number are labelled “PP B…”. Points marked (Higher Tier) or (part Higher Tier) are in bold in the specification.' : `The codes (${C.topics[0].outcomes[0].code}, …) are BCS Academy labels — CCEA prints the bullets unnumbered.`} Next to each outcome are the chapters that cover it, so you can see that nothing is missing and nothing extra is included. Badges: ${['core', 'check'].map(k => `<span class="sbadge s-${k}">${STATUS[k][0]}</span> ${STATUS[k][1]}`).join(' · ')}.</div>
+  <div class="box"><b>Assessment.</b> ${esc(C.exam)}. ${esc(C.assumes || '')} ${C.qual === 'biology' ? `No equations are given in the exam: learn every one on the <a href="${cr('formulae')}">equations page</a>.` : `Formulae provided in the exam are in the <a href="${C.sources[2].url}" target="_blank" rel="noopener">Mathematical Formulae and Tables</a> booklet — see the <a href="${cr('formulae')}">formula book</a> for what is given and what you must learn.`}</div>
   ${bySection(C, C.topics, ts => ts.map(t => `<section class="card spect" style="--tc:${t.color}"><h2><span class="code">${t.code}</span> ${t.title}</h2>
     <p class="muted small">Students should be able to:</p>
     <ul class="outc coded">${t.outcomes.map(o => `<li><span class="ocode">${o.code}</span><span class="otext">${esc(o.text)}</span><span class="olinks">${o.points.length ? o.points.map(p => `<a href="${cr('point/' + p.id)}?tab=learn" class="olink ${isRead(p.id) ? 'done' : ''}">${p.code}</a>`).join('') : '<span class="bad small">not covered</span>'}</span></li>`).join('')}</ul>
@@ -244,7 +247,7 @@ function viewArchive() {
 /* ---------- BOOK ---------- */
 function viewBook() {
   mount(`${crumbs('Textbook')}
-  <header class="phead slim"><div><h1>The ${C.short} textbook</h1><p>One chapter per spec point: the big picture, definitions, theorems${C.qual === 'maths' ? '' : ' with <b>full proofs and derivations</b>'}, worked examples, common mistakes, exam technique, check-yourself questions and an original exam-style question with a model solution.</p></div></header>
+  <header class="phead slim"><div><h1>The ${C.short} textbook</h1><p>${C.qual === 'biology' ? 'One chapter per specification learning outcome, in CCEA’s order: the key facts, tables and diagrams you need, with Higher Tier content flagged and a simulation for every point.' : `One chapter per spec point: the big picture, definitions, theorems${C.qual === 'maths' ? '' : ' with <b>full proofs and derivations</b>'}, worked examples, common mistakes, exam technique, check-yourself questions and an original exam-style question with a model solution.`}</p></div></header>
   ${bySection(C, C.topics, ts => ts.map(t => `<section class="card booktoc" style="--tc:${t.color}"><h2><span class="code">${t.code}</span> ${t.title}</h2><ol>${t.points.map(p => `<li class="${isRead(p.id) ? 'done' : ''}"><a href="${cr('point/' + p.id)}?tab=learn"><span class="code">${p.code}</span> ${esc(p.title)}</a> ${badge(p)} <span class="muted small">· ${readMins(p)} min${isRead(p.id) ? ' · ✓ read' : ''}</span></li>`).join('')}</ol></section>`).join(''))}`);
 }
 
@@ -271,7 +274,7 @@ function viewPoint(id, tab = 'learn') {
   const nPP = PAPERS.countForPoint(C.id, id) + DB.bank.filter(b => b.pid === id).length + DB.notes.filter(b => b.pid === id).length;
   const hasDes = typeof GRAPH_PRESETS !== 'undefined' && GRAPH_PRESETS[p.id];
   if (tab === 'desmos') tab = 'graph';
-  const tabs = [['learn', 'Textbook'], ['summary', 'Summary'], ...(p.sims.length ? [['sim', 'Simulate']] : []), ...(hasDes ? [['graph', 'Graph']] : []), ['drill', 'Drill'], ['papers', `Past papers${nPP ? ` (${nPP})` : ''}`]];
+  const bio = C.qual === 'biology', tabs = bio ? [...(p.sims.length ? [['sim', 'Simulate']] : []), ['learn', 'Notes'], ['drill', 'Drill'], ['papers', 'Past papers']] : [['learn', 'Textbook'], ['summary', 'Summary'], ...(p.sims.length ? [['sim', 'Simulate']] : []), ...(hasDes ? [['graph', 'Graph']] : []), ['drill', 'Drill'], ['papers', `Past papers${nPP ? ` (${nPP})` : ''}`]];
   if (!tabs.find(x => x[0] === tab)) tab = 'learn';
   mount(`${crumbs(`<a href="${cr('topic/' + t.id)}">${t.title}</a>`, p.code)}
   <header class="phead slim" style="--tc:${t.color}"><div><h1><span class="code">${p.code}</span> ${esc(p.title)}</h1><p>${badge(p)} ${isRead(p.id) ? '<span class="muted small">✓ read</span>' : ''} ${typeof REPORT !== 'undefined' ? REPORT.button({ unit: C.id, point: p.id }) : ''}</p></div>
@@ -300,10 +303,17 @@ function viewPoint(id, tab = 'learn') {
   } else if (tab === 'graph') {
     const box = document.createElement('div'); box.className = 'card'; pane.append(box); cleanup.push(mountGraphTab(box, GRAPH_PRESETS[p.id]));
   } else if (tab === 'papers') {
-    PAPERS.forPoint(pane, C.id, p.id);
+    if (C.qual === 'biology') pane.innerHTML = bioPapers(); else PAPERS.forPoint(pane, C.id, p.id);
   } else {
     drillPanel(pane, { pool: [p.id] });
   }
+}
+
+// GCSE Biology past papers: CCEA's own pages (no question bank here yet)
+function bioPapers() {
+  return `<div class="card bio-pp"><p><b>Official CCEA past papers and mark schemes</b> for ${esc(C.unit)}. They open on CCEA’s website.</p>
+    <div class="cta">${(C.official || []).map(([t, u]) => `<a class="btn" href="${u}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('')}</div>
+    <p class="muted small">Exam: ${esc(C.exam)}. Use the Drill tab on each point for unlimited practice, and the Sprint for timed mixed questions.</p></div>`;
 }
 
 /* ---------- DRILL & SPRINT ---------- */
@@ -402,7 +412,7 @@ function viewFormulae() {
   const items = sec => sec.f.filter(([, , , pid]) => !pid || (PT[pid] && PT[pid].status !== 'beyond'));
   const all = F.flatMap(items), nB = all.filter(([n]) => BK.has(n)).length;
   mount(`${crumbs('Formula book')}
-  <header class="phead slim"><div><h1>∑ Formula book · ${C.short}</h1><p>Every key result in ${C.unit}, tagged against CCEA's <a href="${C.sources[2].url}" target="_blank" rel="noopener">Mathematical Formulae and Tables</a> booklet. Click a formula's link to jump to the chapter that covers it.</p></div><input class="search" id="fsearch" placeholder="Search formulae…"></header>
+  <header class="phead slim"><div><h1>∑ ${C.qual === 'biology' ? 'Equations' : 'Formula book'} · ${C.short}</h1><p>${C.qual === 'biology' ? `Every equation and calculation in ${C.unit}. None are given in the exam, so learn them all; the drills practise each one.` : `Every key result in ${C.unit}, tagged against CCEA's <a href="${C.sources[2].url}" target="_blank" rel="noopener">Mathematical Formulae and Tables</a> booklet. Click a formula's link to jump to the chapter that covers it.`}</p></div><input class="search" id="fsearch" placeholder="Search formulae…"></header>
   <div class="box notice"><b>${nB} of ${all.length}</b> results here are <span class="fbk b">In booklet</span> — printed in the booklet you get in the exam. The other ${all.length - nB} are <span class="fbk l">Learn it</span> — you must know them by heart.</div>
   <div class="seg" id="fseg"><button class="on" data-f="all">All</button><button data-f="l">Must learn (${all.length - nB})</button><button data-f="b">In booklet (${nB})</button></div>
   <div id="flist">${F.map(sec => items(sec).length ? `<section class="card fsec" style="--tc:${sec.c}"><h2>${sec.t}</h2><div class="fgrid">${items(sec).map(([n, tex, note, pid]) => { const inB = BK.has(n); return `<div class="fitem" data-k="${inB ? 'b' : 'l'}" data-s="${esc((sec.t + ' ' + n + ' ' + note + ' ' + tex).toLowerCase())}"><div class="fn">${esc(n)} <span class="fbk ${inB ? 'b' : 'l'}">${inB ? 'In booklet' : 'Learn it'}</span>${note ? ` <span class="muted small">· ${esc(note)}</span>` : ''}${pid && PT[pid] ? ` <a class="small" href="${cr('point/' + pid)}?tab=learn">${PT[pid].code} →</a>` : ''}</div><div class="ftex">$$${tex}$$</div></div>`; }).join('')}</div></section>` : '').join('')}</div>`);
@@ -499,13 +509,13 @@ function route() {
     highlight(`${r}/${SECTION[v] ?? (v || '')}`);
     if (!v) return viewHome();
     if (v === 'topic') return viewTopic(parts[2]);
-    if (v === 'point') return viewPoint(parts[2], qs.get('tab') || 'learn');
+    if (v === 'point') return viewPoint(parts[2], qs.get('tab') || (C.qual === 'biology' ? 'sim' : 'learn'));
     if (v === 'spec') return viewSpec();
     if (v === 'book') return viewBook();
     if (v === 'drill') return viewDrill(qs);
     if (v === 'sprint') return viewSprint();
     if (v === 'formulae') return viewFormulae();
-    if (v === 'papers') return PAPERS.route(r, parts.slice(2), mount);
+    if (v === 'papers') return C.qual === 'biology' ? mount(`${crumbs('Past papers')}<header class="phead slim"><div><h1>Past papers · ${C.short}</h1></div></header>${bioPapers()}`) : PAPERS.route(r, parts.slice(2), mount);
     if (v === 'progress') return viewProgress();
     if (v === 'archive') return viewArchive();
     return viewHome();
