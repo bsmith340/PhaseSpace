@@ -476,3 +476,9 @@ html.ps-noscroll, html.ps-noscroll body { overflow: hidden; }
 .kit-i.no { background: color-mix(in srgb, #e5484d 14%, transparent); border-color: #e5484d; text-decoration: line-through; opacity: .8; }
 .kit-fb { min-height: 2.6em; }
 .mchk { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; margin-left: 4px; }
+/* A2 2 lab kit: mission counter, tap-to-learn missions and the tick pop */
+.phys .stage-missions .gh .mcount { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.phys .missions .msn[data-k]:not([data-k=""]) { cursor: pointer; }
+.phys .missions .msn.just i { animation: msnpop .5s cubic-bezier(.2, 1.4, .4, 1); }
+@keyframes msnpop { 0% { transform: scale(.4); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .phys .missions .msn.just i { animation: none; } }

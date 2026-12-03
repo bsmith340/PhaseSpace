@@ -58,7 +58,7 @@ function num(x, sf = 3) {
   if (s.includes('e')) s = String(Number(s));
   return s.replace('-', '−');
 }
-const fix = (x, d = 2) => isFinite(x) ? x.toFixed(d).replace('-', '−') : '—';
+const fix = (x, d = 2) => isFinite(x) ? x.toFixed(d).replace(/^-(0\.?0*)$/, '$1').replace('-', '−') : '—'; // no “−0.00”
 function parseNum(str) {
   if (str == null) return NaN;
   let s = String(str).trim().replace(/\s+/g, '').replace(/[−–—]/g, '-').replace(/,/g, '');
@@ -7762,6 +7762,32 @@ topic({
 });
 })();
 
+/* ================= A2 2 lab kit: the 4.8 pattern (tap-to-learn, missions, spec tiles) ================= */
+const a2tiles = items => `<div class="spec-tiles">${items.map(([h, b]) => `<div class="st"><b>${h}</b><p>${b}</p></div>`).join('')}</div>`;
+function A2Kit(P, o) {
+  const done = Store.get(o.key, {});
+  const ml = el('div', { class: 'missions two' }), cnt = el('span', { class: 'mcount' });
+  P.stageBox.append(el('div', { class: 'stage-missions' }, el('div', { class: 'gh' }, 'Missions: do each one to learn the term ', cnt), ml));
+  const box = el('div', { class: 'key a2-info' });
+  let sel = null, just = null;
+  const draw = () => {
+    ml.innerHTML = o.missions.map(([id, txt, k]) => `<div class="msn${done[id] ? ' ok' : ''}${just === id ? ' just' : ''}" data-k="${k || ''}"><i>${done[id] ? '✓' : ''}</i><span>${txt}</span></div>`).join('');
+    cnt.textContent = `· ${o.missions.filter(m => done[m[0]]).length} / ${o.missions.length} done`;
+  };
+  ml.addEventListener('click', e => { const m = e.target.closest('.msn'); if (m && m.dataset.k) K.show(m.dataset.k); });
+  const K = {
+    done,
+    show(k) { if (!o.terms[k] || k === sel) return; sel = k; const [h, b] = o.terms[k]; box.innerHTML = `<b>${h}</b><br>${b}`; },
+    tick(id) { if (done[id]) return; done[id] = 1; Store.set(o.key, done); just = id; const m = o.missions.find(m => m[0] === id); if (m && m[2]) K.show(m[2]); draw(); },
+    panel(title) { Group(P.side, title).append(box); },
+    tiles(title, extra = '') { return Card(P.below, title, a2tiles(Object.values(o.terms)) + extra, 'wide'); },
+  };
+  draw(); K.show(o.first || Object.keys(o.terms)[0]);
+  return K;
+}
+/* small live trace under the main stage, as in 4.8 */
+const a2trace = (L, P) => L.stage(P.stageBox, { aspect: 4.6, minH: 130, maxH: 170, plain: true });
+
 /* ================= 5.1 Force fields ================= */
 (() => {
 
@@ -7785,50 +7811,151 @@ function drawLines(c, src, W, H, col, gravity) {
   for (const p of all) { if (p.length < 3) continue; line(c, p, { color: col, width: 1.3 }); const m = p[Math.floor(p.length * 0.5)], m2 = p[Math.floor(p.length * 0.5) + 1] || m; arrow(c, m[0], m[1], m2[0] + (m2[0] - m[0]) * 2, m2[1] + (m2[1] - m[1]) * 2, { color: col, width: 1.3, head: 8 }); }
 }
 
+const FTERMS = {
+  field: ['Force field', 'A <b>region in which a body experiences a non-contact force</b>. Gravitational fields act on masses, electric fields on charges, magnetic fields on moving charges and magnetic materials.'],
+  lines: ['Field lines', 'Show the <b>direction of the force</b> on a small test mass, or on a small <b>positive</b> test charge, placed in the field. A negative charge feels a force the opposite way.'],
+  strength: ['Line spacing = strength', 'Where field lines are <b>close together the field is strong</b>; where they spread out it is weak. Field lines <b>never cross</b>.'],
+  radial: ['Radial field', 'Around a point mass or point charge: lines point straight in to (or out of) the centre and <b>spread out</b>, so the field weakens with distance: an <b>inverse-square</b> law, F ∝ 1/r².'],
+  uniform: ['Uniform field', 'Between parallel charged plates (and near the Earth’s surface): <b>parallel, equally spaced</b> lines. Same strength and direction everywhere, so the force is the same wherever the test charge is.'],
+  grav: ['Gravitational field', 'Acts on <b>mass</b>. Always <b>attractive</b>, so the lines always point <b>in towards</b> the mass. Field strength g = F/m (N kg⁻¹).'],
+  elec: ['Electric field', 'Acts on <b>charge</b>. Lines go <b>from + to −</b>. Like charges repel, unlike attract. Field strength E = F/q (N C⁻¹).'],
+  neutral: ['Neutral point', 'A point where the fields of two sources are equal and opposite, so the <b>resultant force is zero</b>. Between two masses it lies nearer the smaller mass.'],
+};
+const FMISSIONS = [
+  ['feel', 'Drag the <b>test object</b> anywhere: it feels a non-contact force', 'field'],
+  ['near', 'Find where the lines bunch up: get a force <b>4× bigger</b> than where you started', 'strength'],
+  ['inv', 'Radial field: move <b>twice as far</b> from the source and watch F fall to ¼', 'radial'],
+  ['uni', 'Uniform field: drag the test charge between the plates: the force <b>never changes</b>', 'uniform'],
+  ['neg', 'Flip the test charge to <b>negative</b>: the force points against the lines', 'lines'],
+  ['repel', 'Electric field: push the test charge towards a <b>like</b> charge and feel it repel', 'elec'],
+  ['zero', 'Two sources: find the <b>neutral point</b> (force ≈ 0)', 'neutral'],
+  ['gonly', 'Gravity: try to make the test mass feel a <b>repulsive</b> force (you can’t)', 'grav'],
+];
 function mountFields(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.8, minH: 340, maxH: 520, mobileAspect: 1 });
-  let kind = 'grav', src = [], test = null, drag = null;
-  const presets = {
-    grav: W => [{ x: W * 0.35, y: 0.5, q: 3, m: true }, { x: W * 0.72, y: 0.5, q: 1, m: true }],
-    elec: W => [{ x: W * 0.35, y: 0.5, q: 2 }, { x: W * 0.65, y: 0.5, q: -2 }],
-    like: W => [{ x: W * 0.35, y: 0.5, q: 2 }, { x: W * 0.65, y: 0.5, q: 2 }],
-    uniform: () => [],
+  const S = L.stage(P.stageBox, { aspect: 1.75, minH: 340, maxH: 540, mobileAspect: 0.92 });
+  const S2 = a2trace(L, P);
+  const PRE = {
+    planet: { g: true, s: [[0.5, 0.52, 3]], t: [0.78, 0.3] },
+    two: { g: true, s: [[0.3, 0.52, 4], [0.74, 0.52, 1]], t: [0.5, 0.25] },
+    point: { g: false, s: [[0.5, 0.52, 2]], t: [0.76, 0.3] },
+    dipole: { g: false, s: [[0.33, 0.52, 2], [0.67, 0.52, -2]], t: [0.5, 0.24] },
+    like: { g: false, s: [[0.33, 0.52, 2], [0.67, 0.52, 2]], t: [0.5, 0.24] },
+    uniform: { g: false, s: [], t: [0.3, 0.45] },
   };
-  const reset = () => { src = presets[kind](S.w).map(s => ({ ...s, y: s.y * S.h })); test = { x: S.w * 0.5, y: S.h * 0.25 }; };
+  let kind = 'planet', src = [], test = [0.78, 0.3], neg = false, drag = null, F0 = null, ref = null, hist = [], uniSeen = [];
+  const K = A2Kit(P, { key: 'a2-fields', terms: FTERMS, missions: FMISSIONS, first: 'field' });
+  const grav = () => PRE[kind].g;
+  function reset() { const p = PRE[kind]; src = p.s.map(([x, y, q]) => ({ fx: x, fy: y, q })); test = p.t.slice(); F0 = null; ref = null; hist = []; uniSeen = []; }
   reset();
-  Pointer(S, { hit: (x, y) => { if (test && hyp(x - test.x, y - test.y) < 16) return 'test'; const i = src.findIndex(s => hyp(x - s.x, y - s.y) < 22); return i >= 0 ? i : null; }, down: t => drag = t, up: () => drag = null, move: (t, x, y) => { if (t === 'test') { test.x = x; test.y = y; } else { src[t].x = x; src[t].y = y; } } });
+  const plates = (W, H) => ({ x0: W * 0.14, x1: W * 0.86, top: H * 0.2, bot: H * 0.8 });
+  const px = s => [s.fx * S.w, s.fy * S.h];
+  // field at a point (arbitrary units, scaled so the start position reads ~1)
+  function F(x, y) {
+    const W = S.w, H = S.h;
+    if (kind === 'uniform') { const p = plates(W, H); const inside = x > p.x0 && x < p.x1 && y > p.top && y < p.bot; return inside ? [0, 1] : [0, 0]; }
+    const pts = src.map(s => ({ x: s.fx * W, y: s.fy * H, q: grav() ? -s.q : s.q }));
+    const sc = Math.min(W, H) ** 2 * 0.02;
+    let ex = 0, ey = 0; for (const s of pts) { const dx = x - s.x, dy = y - s.y, r2 = Math.max(dx * dx + dy * dy, 140), r = Math.sqrt(r2); ex += s.q * sc * dx / (r2 * r); ey += s.q * sc * dy / (r2 * r); }
+    return [ex, ey];
+  }
+  const nearest = (x, y) => { let b = null, d = 1e9; for (const s of src) { const [sx, sy] = px(s), dd = hyp(x - sx, y - sy); if (dd < d) { d = dd; b = s; } } return [b, d]; };
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => {
+      const tx = test[0] * S.w, ty = test[1] * S.h; if (hyp(x - tx, y - ty) < 22) return 'test';
+      const i = src.findIndex(s => { const [sx, sy] = px(s); return hyp(x - sx, y - sy) < 12 + Math.abs(s.q) * 3 + 8; }); if (i >= 0) return i;
+      if (kind === 'uniform') { const p = plates(S.w, S.h); if (y > p.top - 14 && y < p.top + 4 || y > p.bot - 4 && y < p.bot + 14) return 'plate'; }
+      return 'bg';
+    },
+    down: t => { drag = t; if (t === 'test') K.show('field'); else if (t === 'plate') K.show('uniform'); else if (t === 'bg') K.show(kind === 'uniform' ? 'uniform' : src.length > 1 ? 'strength' : 'radial'); else K.show(grav() ? 'grav' : 'elec'); },
+    move: (t, x, y) => {
+      if (t === 'bg' || t === 'plate') return;
+      const fx = clamp(x / S.w, 0.03, 0.97), fy = clamp(y / S.h, 0.05, 0.95);
+      if (t === 'test') { const moved = hyp((fx - test[0]) * S.w, (fy - test[1]) * S.h); test = [fx, fy]; if (moved > 2) K.tick('feel'); }
+      else { src[t].fx = fx; src[t].fy = fy; hist = []; ref = null; }
+    },
+    up: t => { drag = null; if (t === 'test' && kind !== 'uniform' && src.length === 1) { const [, d] = nearest(test[0] * S.w, test[1] * S.h); ref = { r: d }; } },
+  });
   L.loop(() => {
     const c = S.begin(), C = Theme.c, W = S.w, H = S.h;
+    const tx = test[0] * W, ty = test[1] * H, [ex, ey] = F(tx, ty), sgn = neg && !grav() ? -1 : 1, Fm = hyp(ex, ey);
+    if (F0 === null && Fm > 0) F0 = Fm;
+    // faint grid
+    c.strokeStyle = alpha(C.ink2, 0.05); c.lineWidth = 1; for (let x = 20; x < W; x += 28) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 20; y < H; y += 28) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
     if (kind === 'uniform') {
-      const top = H * 0.2, bot = H * 0.8; c.fillStyle = C.red; c.fillRect(W * 0.1, top - 8, W * 0.8, 8); c.fillStyle = C.blue; c.fillRect(W * 0.1, bot, W * 0.8, 8);
-      rich(c, '+ + + + + + + + +', W / 2, top - 18, { align: 'center', size: 14, w: 700, color: C.red }); rich(c, '− − − − − − − − −', W / 2, bot + 24, { align: 'center', size: 14, w: 700, color: C.blue });
-      for (let k = 0; k < 12; k++) { const x = W * 0.14 + k * W * 0.72 / 11; arrow(c, x, top + 4, x, bot - 4, { color: alpha(C.orange, .8), width: 1.4, head: 8 }); }
-      for (let k = 1; k < 5; k++) { const y = top + (bot - top) * k / 5; line(c, [[W * 0.1, y], [W * 0.9, y]], { color: alpha(C.green, .6), width: 1, dash: [5, 5] }); }
-      rich(c, 'uniform field: parallel, equally spaced lines (dashed: equipotentials)', W / 2, H - 12, { align: 'center', size: 11.5, color: C.muted });
-      if (test) { const inside = test.y > top && test.y < bot && test.x > W * 0.1 && test.x < W * 0.9; dot(c, test.x, test.y, 7, C.red, C.paper2); if (inside) arrow(c, test.x, test.y, test.x, test.y + 50, { color: C.red, width: 2.6 }); rich(c, inside ? 'same force everywhere between the plates' : 'outside the plates: ≈ no field', test.x + 12, test.y - 14, { size: 12, w: 600, color: C.red, bg: alpha(C.paper2, .8) }); }
-      ro.set('F', 'constant'); ro.set('r', '—');
+      const p = plates(W, H);
+      c.fillStyle = C.red; rrect(c, p.x0, p.top - 10, p.x1 - p.x0, 10, 3); c.fill(); c.fillStyle = C.blue; rrect(c, p.x0, p.bot, p.x1 - p.x0, 10, 3); c.fill();
+      const n = Math.max(7, Math.round((p.x1 - p.x0) / 46));
+      for (let k = 0; k < n; k++) { const x = p.x0 + (k + 0.5) * (p.x1 - p.x0) / n; rich(c, '+', x, p.top - 20, { align: 'center', size: 15, w: 800, color: C.red }); rich(c, '−', x, p.bot + 22, { align: 'center', size: 15, w: 800, color: C.blue }); arrow(c, x, p.top + 2, x, p.bot - 2, { color: alpha(C.orange, 0.85), width: 1.5, head: 9 }); }
+      // fringe: lines bow outwards at the edges
+      for (const s of [-1, 1]) { const ex0 = s < 0 ? p.x0 : p.x1; c.beginPath(); c.moveTo(ex0, p.top + 2); c.quadraticCurveTo(ex0 + s * 34, (p.top + p.bot) / 2, ex0, p.bot - 2); c.strokeStyle = alpha(C.orange, 0.45); c.lineWidth = 1.3; c.setLineDash([4, 4]); c.stroke(); c.setLineDash([]); }
+      rich(c, 'parallel, equally spaced lines: a uniform field', W / 2, H - 12, { align: 'center', size: 11.5, color: C.muted });
     } else {
-      drawLines(c, src, W, H, kind === 'grav' ? alpha(C.violet, .75) : alpha(C.orange, .8), kind === 'grav');
-      for (const s of src) { const r = 10 + Math.abs(s.q) * 3; dot(c, s.x, s.y, r, kind === 'grav' ? C.ink2 : s.q > 0 ? C.red : C.blue, C.paper2); rich(c, kind === 'grav' ? `${Math.abs(s.q)}M` : s.q > 0 ? '+' : '−', s.x, s.y, { align: 'center', size: 13, w: 700, color: C.paper2 }); }
-      if (test) {
-        const [ex, ey] = fieldAt(src, test.x, test.y), sg = kind === 'grav' ? -1 : 1, m = hyp(ex, ey), k = clamp(m * 8e4, 0, 90);
-        dot(c, test.x, test.y, 6, kind === 'grav' ? C.green : C.red, C.paper2);
-        if (m > 0) arrow(c, test.x, test.y, test.x + sg * ex / m * k, test.y + sg * ey / m * k, { color: kind === 'grav' ? C.green : C.red, width: 2.6 });
-        rich(c, kind === 'grav' ? 'test mass (drag)' : 'test charge + (drag)', test.x + 10, test.y - 14, { size: 11.5, w: 600, color: C.ink2, bg: alpha(C.paper2, .8) });
-        ro.set('F', `${fix(m * 1e5, 2)} (arb.)`); ro.set('r', `${fix(hyp(test.x - src[0].x, test.y - src[0].y), 0)} px`);
+      const pts = src.map(s => ({ x: s.fx * W, y: s.fy * H, q: s.q }));
+      drawLines(c, pts, W, H, grav() ? alpha(C.violet, 0.7) : alpha(C.orange, 0.78), grav());
+      for (const s of pts) {
+        const r = 11 + Math.abs(s.q) * 3.2;
+        const gr = c.createRadialGradient(s.x - r * 0.35, s.y - r * 0.35, 1, s.x, s.y, r);
+        const base = grav() ? C.green : s.q > 0 ? C.red : C.blue;
+        gr.addColorStop(0, alpha('#ffffff', 0.85)); gr.addColorStop(0.25, base); gr.addColorStop(1, alpha(base, 0.75));
+        c.beginPath(); c.arc(s.x, s.y, r, 0, TAU); c.fillStyle = gr; c.fill();
+        rich(c, grav() ? `${s.q}M` : s.q > 0 ? '+' : '−', s.x, s.y + 1, { align: 'center', size: grav() ? 12 : 17, w: 800, color: '#fff' });
       }
-      if (kind === 'grav') { const s1 = src[0], s2 = src[1]; if (s1 && s2) { const d = hyp(s2.x - s1.x, s2.y - s1.y), f = Math.sqrt(s1.q) / (Math.sqrt(s1.q) + Math.sqrt(s2.q)); const nx = s1.x + (s2.x - s1.x) * f, ny = s1.y + (s2.y - s1.y) * f; c.strokeStyle = C.green; c.lineWidth = 2; c.beginPath(); c.moveTo(nx - 6, ny - 6); c.lineTo(nx + 6, ny + 6); c.moveTo(nx - 6, ny + 6); c.lineTo(nx + 6, ny - 6); c.stroke(); rich(c, 'neutral point', nx, ny - 16, { align: 'center', size: 11, color: C.green }); } }
+      // neutral point for two like sources
+      if (src.length === 2 && (grav() || src[0].q * src[1].q > 0)) {
+        const a = pts[0], b = pts[1], f = Math.sqrt(Math.abs(a.q)) / (Math.sqrt(Math.abs(a.q)) + Math.sqrt(Math.abs(b.q))), nx = lerp(a.x, b.x, f), ny = lerp(a.y, b.y, f);
+        c.strokeStyle = C.green; c.lineWidth = 2; c.beginPath(); c.arc(nx, ny, 7, 0, TAU); c.stroke(); rich(c, 'neutral point', nx, ny - 18, { align: 'center', size: 11, w: 700, color: C.green, bg: alpha(C.paper2, 0.8) });
+        if (hyp(tx - nx, ty - ny) < 14) K.tick('zero');
+      }
     }
-  }, [S]);
+    // test object + force arrow
+    const tcol = grav() ? C.ink : sgn > 0 ? C.red : C.blue;
+    if (Fm > 1e-9) { const len = clamp(34 * Math.sqrt(Fm / (F0 || Fm)), 6, 120); arrow(c, tx, ty, tx + sgn * ex / Fm * len, ty + sgn * ey / Fm * len, { color: tcol, width: 3, head: 11 }); }
+    c.beginPath(); c.arc(tx, ty, 9, 0, TAU); c.fillStyle = C.paper2; c.fill(); c.strokeStyle = tcol; c.lineWidth = 2.4; c.stroke();
+    rich(c, grav() ? 'm' : sgn > 0 ? '+' : '−', tx, ty + 1, { align: 'center', size: 11, w: 800, color: tcol });
+    if (!drag) rich(c, grav() ? 'test mass · drag me' : `test charge (${sgn > 0 ? '+' : '−'}) · drag me`, tx + 14, ty - 16, { size: 11, w: 600, color: C.ink2, bg: alpha(C.paper2, 0.85) });
+    rich(c, grav() ? 'arrows point IN: gravity only attracts' : 'arrows go from + to −: direction of force on a + charge', 12, 16, { size: 11.5, w: 600, color: C.ink2 });
+    // missions
+    const rel = F0 ? Fm / F0 : 1;
+    if (kind !== 'uniform' && rel > 4) K.tick('near');
+    if (ref && src.length === 1) { const [, d] = nearest(tx, ty); if (d / ref.r > 1.85 && d / ref.r < 2.15) K.tick('inv'); }
+    if (kind === 'uniform' && Fm > 0) { if (!uniSeen.some(p => hyp(p[0] - tx, p[1] - ty) < 60)) uniSeen.push([tx, ty]); if (uniSeen.length >= 3) K.tick('uni'); }
+    if (neg && !grav() && Fm > 0 && drag === 'test') K.tick('neg');
+    if (!grav() && kind !== 'uniform') { for (const s of src) { const [sx, sy] = px(s), d = hyp(tx - sx, ty - sy); if (d < 70 && s.q * sgn > 0) K.tick('repel'); } }
+    if (grav() && neg) K.tick('gonly');
+    // trace: F against distance from the first source (or from the + plate)
+    let rr = 0;
+    if (kind === 'uniform') { const p = plates(W, H); rr = (ty - p.top) / (p.bot - p.top); } else if (src.length) { const [sx, sy] = px(src[0]); rr = hyp(tx - sx, ty - sy) / Math.min(W, H); }
+    if (drag === 'test' && (!hist.length || Math.abs(hist[hist.length - 1][0] - rr) > 0.012)) { hist.push([rr, rel]); if (hist.length > 90) hist.shift(); }
+    S2.begin();
+    const uni = kind === 'uniform', pl = new Plot(S2, { xmin: 0, xmax: uni ? 1 : 0.8, ymin: 0, ymax: Math.max(4, ...hist.map(p => p[1])) * 1.05, xlabel: uni ? 'distance from + plate (fraction of gap)' : '*r* from the first source', ylabel: 'force (×start)', pad: { l: 52, r: 14, t: 10, b: 30 } });
+    pl.axes();
+    if (!uni && src.length === 1 && ref) { const r0 = ref.r / Math.min(W, H); pl.curve(x => (x > 0.02 ? (ref.F || 1) * (r0 / x) ** 2 : NaN), { color: alpha(C.green, 0.8), width: 1.5, dash: [5, 4] }); }
+    pl.cross(hist, { color: C.violet, s: 3.5, width: 1.6 });
+    pl.label(uni ? 0.03 : 0.02, pl.ymax * 0.9, uni ? 'drag the charge: the force stays constant' : src.length === 1 ? 'drag the test object: *F* ∝ 1/*r*² (dashed)' : 'drag the test object to record *F*', { size: 11.5, w: 600, color: C.ink2 });
+    ro.set('F', `${fix(rel, 2)} × start`); ro.set('d', Fm < 1e-9 ? '—' : `${fix((Math.atan2(-sgn * ey, sgn * ex) / DEG + 360) % 360, 0)}°`);
+    ro.set('k', uni ? 'uniform' : src.length === 1 ? 'radial' : 'combined (vector sum)');
+    if (ref && !ref.F && src.length === 1) ref.F = rel;
+  }, [S, S2]);
   const g = Group(P.side, 'Field');
-  Seg(g, { options: [['grav', 'Gravitational'], ['elec', 'Electric: + and −'], ['like', 'Electric: like charges'], ['uniform', 'Uniform (plates)']], value: kind, wrap: true, onchange: v => { kind = v; reset(); } });
+  Seg(g, { options: [['planet', 'Planet'], ['two', 'Two masses'], ['point', 'Point charge'], ['dipole', '+ and −'], ['like', 'Like charges'], ['uniform', 'Parallel plates']], value: kind, wrap: true, onchange: v => { kind = v; reset(); K.show(v === 'uniform' ? 'uniform' : PRE[v].g ? 'grav' : 'elec'); } });
+  Switch(g, { label: 'Negative test charge / mass', value: false, onchange: v => { neg = v; if (v && grav()) K.show('grav'); else if (v) K.show('lines'); } });
   Btns(g).append(el('button', { class: 'btn', type: 'button', onclick: reset }, 'Reset positions'));
-  const ro = Readout(Group(P.side, 'Test object'), [['F', 'Field strength here', 'hl'], ['r', 'Distance from first source']]);
-  Note(P.side, 'Drag the sources and the small test object. Field lines show the direction of the force on a test mass (or positive test charge); where they are close together the field is strong.');
-  Card(P.below, 'Force fields (5.1)', list(['A <b>force field</b> is a region in which a body experiences a non-contact force.', '<b>Gravitational</b> fields act on masses (always attractive). <b>Electric</b> fields act on charges (attractive or repulsive). <b>Magnetic</b> fields act on moving charges and magnetic materials.', 'Field lines show the direction of the force on a small test mass / positive test charge; their spacing shows the strength.', 'A <b>radial</b> field (from a point mass or charge) weakens with distance: lines spread out.', 'A <b>uniform</b> field (between parallel plates, or near Earth’s surface) has parallel, equally spaced lines: same strength and direction everywhere.', 'Field lines never cross.']));
-  Card(P.below, 'Comparing gravitational and electric fields', `<table class="tbl"><tr><th></th><th>Gravitational</th><th>Electric</th></tr><tr><td>acts on</td><td>mass</td><td>charge</td></tr><tr><td>force law</td><td>F = Gm₁m₂/r²</td><td>F = Q₁Q₂/4πε₀r²</td></tr><tr><td>field strength</td><td>g = F/m (N kg⁻¹)</td><td>E = F/q (N C⁻¹)</td></tr><tr><td>direction</td><td>always attractive</td><td>like repel, unlike attract</td></tr><tr><td>both</td><td colspan="2">inverse-square laws for point sources; radial fields</td></tr><tr><td>relative size</td><td colspan="2">gravity is far weaker (~10⁻³⁶ × between two protons)</td></tr></table>`);
+  const ro = Readout(Group(P.side, 'Test object'), [['F', 'Force here', 'hl'], ['d', 'Direction'], ['k', 'Field type']]);
+  K.panel('Tap the field');
+  K.tiles('5.1 · Force fields: the terms');
+  Card(P.below, '5.1.3 · Comparing gravitational and electric fields', `<table class="tbl"><tr><th></th><th>Gravitational</th><th>Electric</th></tr><tr><td>acts on</td><td>mass</td><td>charge</td></tr><tr><td>direction</td><td>always attractive</td><td>like repel, unlike attract</td></tr><tr><td>field strength</td><td>g = F/m (N kg⁻¹)</td><td>E = F/q (N C⁻¹)</td></tr><tr><td>point source</td><td colspan="2">radial field, inverse-square law</td></tr><tr><td>uniform field</td><td>near Earth’s surface</td><td>between parallel plates</td></tr><tr><td>relative size</td><td colspan="2">gravity is ~10³⁶ times weaker between two protons</td></tr></table>`, 'wide');
   Sorter(P.below, { cats: [['g', 'Gravitational only'], ['e', 'Electric only'], ['b', 'Both']], items: [
-    { t: 'Obeys an inverse-square law for a point source', c: 'b' }, { t: 'Can be repulsive', c: 'e' }, { t: 'Field strength measured in N kg⁻¹', c: 'g' }, { t: 'Acts on charged objects', c: 'e' }, { t: 'Produces radial field lines from a point source', c: 'b' }, { t: 'Always attractive', c: 'g' }, { t: 'Can be shielded by a metal box', c: 'e', why: 'a Faraday cage' }, { t: 'Field strength = force per unit test object', c: 'b' },
+    { t: 'Obeys an inverse-square law for a point source', c: 'b' }, { t: 'Can be repulsive', c: 'e' }, { t: 'Field strength measured in N kg⁻¹', c: 'g' }, { t: 'Acts on charged objects', c: 'e' }, { t: 'Produces radial field lines from a point source', c: 'b' }, { t: 'Always attractive', c: 'g' }, { t: 'Field strength = force per unit test object', c: 'b' }, { t: 'Uniform field between parallel plates', c: 'e' },
+  ] });
+  Drill(P.below, { title: 'Force fields drill', cls: 'wide', gens: [
+    () => ({ q: 'What is a force field?', options: ['A region in which a body experiences a non-contact force', 'A region where a force acts only on charges', 'The force per unit mass at a point', 'A set of lines showing where a body will move'], correct: 0, why: 'The spec definition: a region in which a body experiences a non-contact force.' }),
+    () => ({ q: 'What do electric field lines show?', options: ['The direction of the force on a small positive test charge', 'The path a negative charge would follow', 'Lines of equal potential', 'The direction of the force on an electron'], correct: 0, why: 'By convention the test charge is positive; an electron is pushed the opposite way.' }),
+    () => ({ q: 'How do you recognise a uniform field on a diagram?', options: ['Parallel, equally spaced field lines', 'Field lines that spread out from a point', 'Field lines that are curved', 'Field lines that cross'], correct: 0, why: 'Parallel AND equally spaced: same strength and direction everywhere.' }),
+    () => ({ q: 'Which statement is true for gravitational but not electric fields?', options: ['The force is always attractive', 'The field of a point source is radial', 'It obeys an inverse-square law', 'Field strength is force per unit test object'], correct: 0, why: 'The other three are true of both.' }),
+    () => ({ q: 'The test charge is moved from 2 cm to 6 cm from a point charge. The force becomes…', options: ['one ninth as big', 'one third as big', 'three times as big', 'unchanged'], correct: 0, why: 'Radial field: F ∝ 1/r². Three times the distance gives 1/3² = 1/9.' }),
+    () => ({ q: 'Two masses, 4M and M, are a distance d apart. Where is the neutral point?', options: ['2d/3 from the 4M mass', 'd/2 from either mass', 'd/3 from the 4M mass', '4d/5 from the 4M mass'], correct: 0, why: '4M/x² = M/(d − x)² ⇒ 2/x = 1/(d − x) ⇒ x = 2d/3. It lies nearer the smaller mass.' }),
+    () => ({ q: 'Why can field lines never cross?', options: ['The force at any point has only one direction', 'The field is zero where they would cross', 'Like field lines repel', 'They are always parallel'], correct: 0, why: 'Crossing would mean two directions of force at one point.' }),
   ] });
 }
 
@@ -7840,7 +7967,7 @@ topic({
     ['5.1.2', 'represent gravitational and electric fields by means of field lines', 'explorer'],
     ['5.1.3', 'distinguish between radial and uniform fields and compare gravitational and electric fields', 'explorer'],
   ],
-  labs: [{ id: 'explorer', title: 'Field-line explorer', hint: 'drag sources', spec: ['5.1.1', '5.1.2', '5.1.3'], mount: mountFields }],
+  labs: [{ id: 'explorer', title: 'Field-line explorer', hint: 'drag sources', spec: ['5.1.1', '5.1.2', '5.1.3'], mount: mountFields, noFill: true }],
   equations: [['g = \\frac{F}{m}', 'N kg⁻¹'], ['E = \\frac{F}{q}', 'N C⁻¹']],
   traps: ['Field lines show the direction of force on a <b>positive</b> test charge.', 'Gravitational fields are only ever attractive.', 'A uniform field has equally spaced parallel lines — not just parallel.', 'Field lines never cross.'],
   notes: [
@@ -7861,70 +7988,208 @@ window.PSFields = { fieldAt, traceLine, drawLines };
 const Gc = 6.67e-11, ME = 5.97e24, RE = 6.37e6;
 
 /* ---------- Lab A: orbits ---------- */
+const GM = Gc * ME, DAY = 86400, RGEO = Math.cbrt(GM * DAY * DAY / (4 * Math.PI ** 2));
+/* Earth seen from above the North Pole: rotates anticlockwise (west to east) */
+function earthTop(c, x, y, R, rot) {
+  const gr = c.createRadialGradient(x - R * 0.3, y - R * 0.3, R * 0.1, x, y, R); gr.addColorStop(0, '#7cc0ff'); gr.addColorStop(1, '#1d4f91');
+  c.beginPath(); c.arc(x, y, R, 0, TAU); c.fillStyle = gr; c.fill();
+  c.save(); c.beginPath(); c.arc(x, y, R, 0, TAU); c.clip(); c.fillStyle = 'rgba(96,190,120,.85)';
+  for (const [a, d, s] of [[0.3, 0.55, 0.3], [1.6, 0.45, 0.36], [2.5, 0.7, 0.22], [3.6, 0.5, 0.3], [4.8, 0.62, 0.26], [5.6, 0.3, 0.2]]) { c.beginPath(); c.ellipse(x + Math.cos(a + rot) * d * R, y - Math.sin(a + rot) * d * R, s * R, s * R * 0.62, -(a + rot), 0, TAU); c.fill(); }
+  c.restore(); dot(c, x, y, Math.max(2, R * 0.07), 'rgba(255,255,255,.9)');
+}
+const GTERMS = {
+  newton: ['Newton’s law of gravitation', 'Every point mass attracts every other with a force <b>proportional to the product of the masses</b> and <b>inversely proportional to the square of their separation</b>: F = Gm₁m₂/r². G = 6.67 × 10⁻¹¹ N m² kg⁻².'],
+  centre: ['r is from the centre', 'Outside a uniform sphere the field is as if all its mass were at the <b>centre</b>. So r = R + h: add the height to the Earth’s radius.'],
+  g: ['Gravitational field strength', 'The <b>force per unit mass</b> on a small test mass: g = F/m. Unit N kg⁻¹. Near the surface g = 9.8 N kg⁻¹.'],
+  gGM: ['g = GM/r²', 'Combine F = GMm/r² with g = F/m: the radial field of a planet is g = GM/r². Double r and g falls to <b>¼</b>.'],
+  orbit: ['Gravity provides the centripetal force', 'In a circular orbit GMm/r² = mv²/r, so v = √(GM/r). The satellite is in <b>free fall</b> the whole time, moving sideways fast enough to keep missing the Earth.'],
+  mass: ['Satellite mass cancels', 'm appears on both sides of GMm/r² = mv²/r, so the orbit speed and period <b>do not depend on the satellite’s mass</b>.'],
+};
+const GMISSIONS = [
+  ['surf', 'Drag the satellite down to the <b>surface</b>: read g = 9.8 N kg⁻¹', 'g'],
+  ['quarter', 'Put it at <b>r = 2R</b> (h = 6370 km): g falls to ¼', 'gGM'],
+  ['circ', 'Launch at exactly the <b>circular speed</b> and complete an orbit', 'orbit'],
+  ['crash', 'Launch <b>too slowly</b>: gravity wins and it falls to Earth', 'orbit'],
+  ['heavy', 'Make the satellite <b>10× heavier</b>: F rises, the orbit doesn’t change', 'mass'],
+  ['iss', 'Send it to the <b>ISS</b> (408 km): g there is still about 90% of 9.8', 'centre'],
+  ['force', 'Read the force on a <b>1000 kg</b> satellite at geostationary height', 'newton'],
+];
 function mountOrbit(P, L) {
-  const S1 = L.stage(P.stageBox, { aspect: 1.5, minH: 380, maxH: 560, mobileAspect: 0.95 });
-  let h = 2000e3, vf = 1, st, trail = [], warp = 600, crashed = false;
-  function reset() { const r = RE + h, v = Math.sqrt(Gc * ME / r) * vf; st = { x: r, y: 0, vx: 0, vy: v, t: 0 }; trail = []; crashed = false; }
+  const S = L.stage(P.stageBox, { aspect: 1.55, minH: 360, maxH: 560, mobileAspect: 0.95 });
+  const S2 = a2trace(L, P);
+  let h = 2000e3, vf = 0.95, m = 500, st, trail = [], warp = 600, crashed = false, drag = false, ang0 = 0, swept = 0, lastA = 0;
+  const K = A2Kit(P, { key: 'a2-orbit', terms: GTERMS, missions: GMISSIONS, first: 'newton' });
+  function reset() { const r = RE + h, v = Math.sqrt(GM / r) * vf; st = { x: r * Math.cos(ang0), y: r * Math.sin(ang0), vx: -v * Math.sin(ang0), vy: v * Math.cos(ang0) }; trail = []; crashed = false; swept = 0; lastA = ang0; }
   reset();
+  let view = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { if (!view) return null; const sx = view.cx + st.x * view.sc, sy = view.cy - st.y * view.sc; if (hyp(x - sx, y - sy) < 24) return 'sat'; if (hyp(x - view.cx, y - view.cy) < RE * view.sc) return 'earth'; return null; },
+    down: t => { if (t === 'sat') { drag = true; K.show('gGM'); } else K.show('centre'); },
+    move: (t, x, y) => { if (t !== 'sat') return; const dx = (x - view.cx) / view.sc, dy = -(y - view.cy) / view.sc, r = clamp(hyp(dx, dy), RE, RE + 42000e3); ang0 = Math.atan2(dy, dx); h = r - RE; hs.set(h / 1e3); st.x = r * Math.cos(ang0); st.y = r * Math.sin(ang0); trail = []; crashed = false; },
+    up: () => { drag = false; reset(); },
+  });
   L.loop(dt => {
-    if (!crashed) { const n = 200, hh = dt * warp / n; for (let i = 0; i < n; i++) { const r = hyp(st.x, st.y), a = -Gc * ME / (r * r * r); st.vx += a * st.x * hh; st.vy += a * st.y * hh; st.x += st.vx * hh; st.y += st.vy * hh; st.t += hh; if (r < RE) { crashed = true; break; } } trail.push([st.x, st.y]); if (trail.length > 1500) trail.shift(); }
-    const c = S1.begin(), C = Theme.c, W = S1.w, H = S1.h, span = Math.max(RE + h, ...trail.map(p => hyp(p[0], p[1]))) * 1.15, sc = Math.min(W, H) / 2 / span, cx = W / 2, cy = H / 2;
+    if (!crashed && !drag && vf > 0) {
+      const n = 200, hh = dt * warp / n;
+      for (let i = 0; i < n; i++) { const r = hyp(st.x, st.y), a = -GM / (r * r * r); st.vx += a * st.x * hh; st.vy += a * st.y * hh; st.x += st.vx * hh; st.y += st.vy * hh; if (r < RE) { crashed = true; break; } }
+      trail.push([st.x, st.y]); if (trail.length > 1200) trail.shift();
+      const a = Math.atan2(st.y, st.x); let d = a - lastA; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; swept += d; lastA = a;
+    }
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, r = hyp(st.x, st.y), span = Math.max(RE + h, RE * 2.4, ...trail.map(p => hyp(p[0], p[1]))) * 1.12, sc = Math.min(W, H) / 2 / span, cx = W / 2, cy = H / 2;
+    view = { cx, cy, sc };
     c.fillStyle = SPACE(); c.fillRect(0, 0, W, H);
-    // g field shading rings
-    for (let k = 1; k <= 5; k++) { c.beginPath(); c.arc(cx, cy, RE * sc * (1 + k * 0.8), 0, TAU); c.strokeStyle = 'rgba(180,160,255,' + (0.25 / k) + ')'; c.lineWidth = 1; c.stroke(); }
-    c.beginPath(); c.arc(cx, cy, RE * sc, 0, TAU); const gr = c.createRadialGradient(cx - RE * sc * 0.3, cy - RE * sc * 0.3, 2, cx, cy, RE * sc); gr.addColorStop(0, '#6fb2ff'); gr.addColorStop(1, '#1f4c8c'); c.fillStyle = gr; c.fill();
-    line(c, trail.map(p => [cx + p[0] * sc, cy - p[1] * sc]), { color: 'rgba(255,200,120,.8)', width: 1.5 });
-    const r = hyp(st.x, st.y), v = hyp(st.vx, st.vy), g = Gc * ME / (r * r);
-    const sx = cx + st.x * sc, sy = cy - st.y * sc; dot(c, sx, sy, 5, crashed ? '#ff6f7e' : '#ffd479');
-    const ux = -st.x / r, uy = st.y / r; arrow(c, sx, sy, sx + ux * 40, sy + uy * 40, { color: '#ff8f9c', width: 2 });
-    rich(c, `*g* = ${fix(g, 2)} N kg⁻¹`, sx + 10, sy - 14, { size: 12, w: 600, color: '#ffd8a8' });
-    rich(c, crashed ? 'CRASHED: too slow' : vf > Math.SQRT2 - 0.001 ? 'escape speed reached: it never comes back' : Math.abs(vf - 1) < 0.005 ? 'circular orbit: gravity provides exactly the centripetal force' : vf < 1 ? 'too slow for a circle: ellipse falling inwards' : 'faster than circular: elliptical orbit', W / 2, 20, { align: 'center', size: 13, w: 700, color: '#e4ecf8' });
-    ro.set('r', `${fix(r / 1e3, 0)} km`); ro.set('g', `${fix(g, 3)} N kg⁻¹`); ro.set('v', `${fix(v, 0)} m s⁻¹`); ro.set('T', `${fix(TAU * Math.sqrt((RE + h) ** 3 / (Gc * ME)) / 60, 1)} min`); ro.set('vc', `${fix(Math.sqrt(Gc * ME / (RE + h)), 0)} m s⁻¹`);
-  }, [S1]);
-  const g = Group(P.side, 'Launch');
-  Slider(g, { id: 'or-h', label: 'Height above surface', min: 200, max: 36000, step: 100, value: h / 1e3, unit: 'km', fmt: v => fix(v, 0), oninput: v => { h = v * 1e3; reset(); } });
-  Slider(g, { id: 'or-v', label: 'Speed ÷ circular speed', min: 0.6, max: 1.45, step: 0.01, value: vf, fmt: v => fix(v, 2) + '×', oninput: v => { vf = v; reset(); } });
-  Slider(g, { id: 'or-w', label: 'Time warp', min: 100, max: 8000, step: 100, value: warp, fmt: v => fix(v, 0) + '×', oninput: v => warp = v });
-  const b = Btns(g); Btn(b, 'Geostationary', () => { h = 35786e3; vf = 1; reset(); }, 'pri'); Btn(b, 'ISS', () => { h = 408e3; vf = 1; reset(); }); Btn(b, 'Relaunch', reset);
-  const ro = Readout(Group(P.side, 'Satellite'), [['r', 'Distance from centre'], ['g', 'Field strength <i>g</i> = <i>GM</i>/<i>r</i>²', 'hl'], ['v', 'Speed'], ['vc', 'Circular-orbit speed √(<i>GM</i>/<i>r</i>)'], ['T', 'Circular period']]);
-  Note(P.side, 'In a circular orbit the gravitational force <i>GMm</i>/<i>r</i>² provides the centripetal force <i>mv</i>²/<i>r</i>. The satellite is in free fall all the time — it just moves sideways fast enough to keep missing the Earth.');
-  EqCard(P.below, 'Gravitation (5.2.1–5.2.2)', [['F = \\frac{Gm_1m_2}{r^2}', 'G = 6.67 × 10⁻¹¹ N m² kg⁻²'], ['g = \\frac{F}{m}', 'field strength'], ['g = \\frac{GM}{r^2}', 'radial field, r ≥ R'], ['v = \\sqrt{\\frac{GM}{r}}', 'circular orbit speed']]);
-  Card(P.below, 'Definitions', list(['<b>Newton’s law of gravitation:</b> every point mass attracts every other with a force proportional to the product of their masses and inversely proportional to the square of their separation.', '<b>Gravitational field strength</b> at a point is the force per unit mass on a small test mass placed there. Unit N kg⁻¹ (≡ m s⁻²).', 'Outside a uniform sphere, the field is as if all the mass were at the centre.', 'At the surface: g = GM/R², so GM = gR².']));
-  Drill(P.below, { title: 'Gravitation drill', gens: [
+    for (let i = 0; i < 60; i++) dot(c, (i * 97.3) % W, (i * 53.1 + (i % 7) * 31) % H, 0.8, 'rgba(255,255,255,.35)');
+    // radial field lines, pointing inwards
+    for (let k = 0; k < 16; k++) { const a = k / 16 * TAU; const r1 = Math.min(W, H) * 0.49, r0 = RE * sc + 6; arrow(c, cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, { color: 'rgba(170,150,255,.28)', width: 1, head: 7 }); }
+    // r = 2R ring
+    c.beginPath(); c.arc(cx, cy, 2 * RE * sc, 0, TAU); c.setLineDash([4, 6]); c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1; c.stroke(); c.setLineDash([]);
+    rich(c, 'r = 2R', cx + 2 * RE * sc * 0.72, cy - 2 * RE * sc * 0.72, { size: 10.5, color: 'rgba(255,255,255,.55)' });
+    earthTop(c, cx, cy, RE * sc, 0);
+    line(c, trail.map(p => [cx + p[0] * sc, cy - p[1] * sc]), { color: 'rgba(255,200,120,.75)', width: 1.6 });
+    const g = GM / (r * r), v = hyp(st.vx, st.vy), F = g * m, vc = Math.sqrt(GM / r);
+    const sx = cx + st.x * sc, sy = cy - st.y * sc, ux = -st.x / r, uy = st.y / r;
+    // radius line from the centre
+    line(c, [[cx, cy], [sx, sy]], { color: 'rgba(255,255,255,.35)', width: 1, dash: [3, 4] });
+    rich(c, `r = ${fix(r / 1e6, 2)} × 10⁶ m`, (cx + sx) / 2 + 8, (cy + sy) / 2, { size: 11, color: '#cfd8ee', bg: 'rgba(0,0,0,.35)' });
+    const fl = clamp(14 + 30 * Math.sqrt(g / 9.81), 14, 46); arrow(c, sx, sy, sx + ux * fl, sy + uy * fl, { color: '#ff8f9c', width: 2.6, head: 10 });
+    if (!drag && !crashed) arrow(c, sx, sy, sx + st.vx / v * 34, sy - st.vy / v * 34, { color: '#7fe0a8', width: 2, head: 9 });
+    // satellite
+    c.save(); c.translate(sx, sy); c.rotate(-Math.atan2(st.y, st.x)); c.fillStyle = '#9fb6d8'; c.fillRect(-3, -14, 6, 9); c.fillRect(-3, 5, 6, 9); c.fillStyle = crashed ? '#ff6f7e' : '#ffd479'; c.fillRect(-5, -5, 10, 10); c.restore();
+    rich(c, drag ? 'release to launch' : `F = ${num(F, 3)} N`, sx + 14, sy - 16, { size: 12, w: 700, color: '#ffd8a8', bg: 'rgba(0,0,0,.4)' });
+    const msg = drag ? 'drag sets the height: g = GM/r²' : crashed ? 'too slow: it falls back to Earth' : Math.abs(vf - 1) < 0.005 ? 'circular orbit: gravity provides the centripetal force' : vf < 1 ? 'slower than circular: it falls inward on an ellipse' : 'faster than circular: an elliptical orbit';
+    rich(c, msg, W / 2, 18, { align: 'center', size: 13, w: 700, color: '#e4ecf8' });
+    rich(c, '→ velocity   → gravitational force (towards the centre)', 12, H - 12, { size: 10.5, color: 'rgba(220,230,250,.7)' });
+    // missions
+    if (r < RE + 60e3) K.tick('surf');
+    if (Math.abs(r / RE - 2) < 0.04 && !crashed) K.tick('quarter');
+    if (Math.abs(vf - 1) < 0.005 && Math.abs(swept) > TAU * 0.98 && !crashed) K.tick('circ');
+    if (crashed && vf < 1) K.tick('crash');
+    if (Math.abs(h - 408e3) < 15e3 && !drag) K.tick('iss');
+    if (Math.abs(r - RGEO) < 4e5 && Math.abs(m - 1000) < 1) K.tick('force');
+    // trace: g against r
+    S2.begin(); const pl = new Plot(S2, { xmin: 0, xmax: 8, ymin: 0, ymax: 10.5, xlabel: '*r* / Earth radii', ylabel: '*g* / N kg⁻¹', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.curve(x => (x >= 1 ? 9.81 / (x * x) : NaN), { color: C.violet, width: 2 });
+    pl.vline(1, { color: C.blue }); pl.label(1.05, 10, 'surface', { size: 10.5, color: C.blue });
+    pl.dots([[r / RE, g]], { r: 5, color: C.red }); pl.label(r / RE + 0.12, g + 0.9, `${fix(g, 2)} N kg⁻¹`, { size: 11.5, w: 700, color: C.red });
+    pl.label(3.2, 6.5, '*g* = *GM*/*r*²: double *r*, ¼ of *g*', { size: 12, w: 600, color: C.ink2 });
+    ro.set('r', `${sci(r, 3)} m`); ro.set('g', `${fix(g, 3)} N kg⁻¹`); ro.set('F', `${num(F, 3)} N`); ro.set('v', `${fix(v, 0)} m s⁻¹`); ro.set('vc', `${fix(vc, 0)} m s⁻¹`); ro.set('T', `${fix(TAU * r / vc / 60, 1)} min`);
+  }, [S, S2]);
+  const gr = Group(P.side, 'Launch (or drag the satellite)');
+  const hs = Slider(gr, { id: 'or-h', label: 'Height above surface', min: 0, max: 40000, step: 10, value: h / 1e3, unit: 'km', fmt: v => fix(v, 0), oninput: v => { h = v * 1e3; reset(); K.show('centre'); } });
+  Slider(gr, { id: 'or-v', label: 'Launch speed ÷ circular speed', min: 0.5, max: 1.3, step: 0.01, value: vf, fmt: v => fix(v, 2) + '×', oninput: v => { vf = v; reset(); K.show('orbit'); } });
+  Slider(gr, { id: 'or-m', label: 'Satellite mass', min: 100, max: 5000, step: 100, value: m, unit: 'kg', fmt: v => fix(v, 0), oninput: v => { m = v; K.show('mass'); if (m >= 5000) K.tick('heavy'); } });
+  Slider(gr, { id: 'or-w', label: 'Time warp', min: 100, max: 8000, step: 100, value: warp, fmt: v => fix(v, 0) + '×', oninput: v => warp = v });
+  const b = Btns(gr); Btn(b, 'ISS', () => { h = 408e3; vf = 1; hs.set(408); reset(); }, 'pri'); Btn(b, 'Geostationary', () => { h = RGEO - RE; vf = 1; hs.set(h / 1e3); reset(); }); Btn(b, 'Relaunch', reset);
+  const ro = Readout(Group(P.side, 'Satellite'), [['r', '<i>r</i> from the centre'], ['g', '<i>g</i> = <i>GM</i>/<i>r</i>²', 'hl'], ['F', '<i>F</i> = <i>GMm</i>/<i>r</i>²'], ['v', 'Speed'], ['vc', 'Circular speed √(<i>GM</i>/<i>r</i>)'], ['T', 'Circular period']]);
+  K.panel('Tap the satellite or Earth');
+  K.tiles('5.2.1–5.2.2 · Gravitation: the terms', `<div class="eqs" style="margin-top:10px">${[['F = \\frac{Gm_1m_2}{r^2}', 'attractive'], ['g = \\frac{F}{m}', 'definition'], ['g = \\frac{GM}{r^2}', 'radial field, r ≥ R'], ['v = \\sqrt{\\frac{GM}{r}}', 'circular orbit']].map(([e, s]) => `<div class="eqrow"><span>${T(e)}</span><small>${s}</small></div>`).join('')}</div>`);
+  Drill(P.below, { title: 'Gravitation drill', cls: 'wide', gens: [
     () => { const m1 = randi(50, 120), m2 = randi(50, 120), r = +rand(0.5, 3).toFixed(1); return { q: `Find the gravitational force between two people of mass <b>${m1} kg</b> and <b>${m2} kg</b> standing <b>${r} m</b> apart.`, a: Gc * m1 * m2 / (r * r), unit: 'N', steps: ['F = Gm₁m₂/r²', `= 6.67×10⁻¹¹ × ${m1} × ${m2} / ${r}² = ${sci(Gc * m1 * m2 / (r * r), 3)} N`] }; },
-    () => { const hk = randi(200, 40000); const r = RE + hk * 1e3; return { q: `Find Earth’s gravitational field strength <b>${hk} km</b> above the surface. (M = 5.97 × 10²⁴ kg, R = 6.37 × 10⁶ m)`, a: Gc * ME / (r * r), unit: 'N kg⁻¹', steps: [`r = R + h = ${sci(r, 3)} m`, `g = GM/r² = ${fix(Gc * ME / (r * r), 3)} N kg⁻¹`] }; },
+    () => { const hk = randi(200, 40000); const r = RE + hk * 1e3; return { q: `Find Earth’s gravitational field strength <b>${hk} km</b> above the surface. (M = 5.97 × 10²⁴ kg, R = 6.37 × 10⁶ m)`, a: GM / (r * r), unit: 'N kg⁻¹', steps: [`r = R + h = ${sci(r, 3)} m`, `g = GM/r² = ${fix(GM / (r * r), 3)} N kg⁻¹`] }; },
     () => { const k = randi(2, 5); return { q: `A planet has the same density as Earth but <b>${k}</b> times the radius. How many times bigger is its surface g?`, a: k, unit: '', steps: ['M ∝ ρR³ so g = GM/R² ∝ ρR', `g scales by ${k}`] }; },
+    () => ({ q: 'Define gravitational field strength at a point.', options: ['The force per unit mass on a small test mass placed at that point', 'The force on a 1 kg mass anywhere in the field', 'The acceleration of any object at that point', 'The mass per unit force at that point'], correct: 0, why: 'g = F/m, the force per unit mass, unit N kg⁻¹.' }),
+    () => ({ q: 'A satellite moves from 2R to 4R from the Earth’s centre. g at the satellite…', options: ['falls to ¼', 'halves', 'falls to ⅛', 'is unchanged'], correct: 0, why: 'g ∝ 1/r²: doubling r gives ¼.' }),
+    () => ({ q: 'Why does a satellite’s orbital speed not depend on its mass?', options: ['Its mass appears on both sides of GMm/r² = mv²/r and cancels', 'Space has no air resistance', 'Its weight is zero in orbit', 'All satellites have the same mass'], correct: 0, why: 'v = √(GM/r): only the planet’s mass matters.' }),
   ] });
 }
 
 /* ---------- Lab B: Kepler's third law & geostationary satellites ---------- */
+const KTERMS = {
+  kepler: ['Kepler’s third law', 'For circular orbits <b>T² ∝ r³</b>. Derived from GMm/r² = mω²r with ω = 2π/T: T² = (4π²/GM) r³. A graph of T² against r³ is a straight line through the origin, gradient 4π²/GM.'],
+  geo: ['Geostationary orbit', 'Period <b>24 hours</b>, in the plane of the <b>equator</b>, moving <b>west to east</b> (the same way as the Earth turns). So it stays above the same point on the equator. r ≈ 4.2 × 10⁷ m (≈ 36 000 km up).'],
+  dir: ['Same direction as the Earth', 'A 24-hour orbit going <b>east to west</b> would pass overhead twice a day. Only one moving the same way as the Earth’s rotation stays fixed in the sky.'],
+  equator: ['Above the equator', 'The orbit must be centred on the Earth’s centre. A 24-hour <b>polar or inclined</b> orbit swings north and south every day, so it is not geostationary.'],
+  uses: ['Uses', '<b>Communications and satellite TV</b> (a fixed dish can point at it all the time) and <b>weather monitoring</b> (a constant view of one hemisphere).'],
+  limits: ['Drawbacks', 'A <b>signal delay</b> of about 0.24 s up and down; <b>poor coverage near the poles</b>; very high orbit needs a powerful launch.'],
+};
+const KMISSIONS = [
+  ['geo', 'Make the satellite stay above the dish for a <b>whole day</b>', 'geo'],
+  ['low', 'Put it in a <b>low orbit</b>: it laps the Earth many times a day', 'kepler'],
+  ['line', 'Record <b>4 different orbits</b>: they lie on one straight line', 'kepler'],
+  ['retro', 'At 24 hours, launch it <b>east to west</b>: it drifts off', 'dir'],
+  ['polar', 'Tilt it into a <b>polar orbit</b>: it can’t stay over the dish', 'equator'],
+  ['ping', 'Send a TV signal <b>up and down</b>: time the delay', 'limits'],
+];
 function mountKepler(P, L) {
-  const S1 = L.stage(P.stageBox, { aspect: 1.9, minH: 280, maxH: 400, mobileAspect: 1.1 });
-  const S2 = L.stage(P.stageBox, { aspect: 2.2, minH: 250, maxH: 360, plain: true });
-  const PL = [['Mercury', 0.387, 0.241], ['Venus', 0.723, 0.615], ['Earth', 1, 1], ['Mars', 1.524, 1.881], ['Jupiter', 5.203, 11.86], ['Saturn', 9.537, 29.46]];
-  let t = 0, speed = 1, logv = true;
+  const S = L.stage(P.stageBox, { aspect: 1.75, minH: 340, maxH: 500, mobileAspect: 0.9 });
+  const S2 = a2trace(L, P);
+  let r = 2.2e7, retro = false, polar = false, warp = 3600, tS = 0, drag = false, rec = [], over = 0, ping = null;
+  const K = A2Kit(P, { key: 'a2-kepler', terms: KTERMS, missions: KMISSIONS, first: 'kepler' });
+  const Tof = r => TAU * Math.sqrt(r ** 3 / GM);
+  let view = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { if (!view) return null; if (hyp(x - view.sx, y - view.sy) < 24) return 'sat'; if (hyp(x - view.dx, y - view.dy) < 16) return 'dish'; if (hyp(x - view.cx, y - view.cy) < view.R) return 'earth'; return null; },
+    down: t => { if (t === 'sat') { drag = true; K.show('kepler'); } else if (t === 'dish') { firePing(); } else K.show('geo'); },
+    move: (t, x, y) => { if (t !== 'sat') return; r = clamp(hyp(x - view.cx, y - view.cy) / view.sc, RE * 1.06, 5.2e7); rs.set(r / 1e6); over = 0; },
+    up: () => { drag = false; },
+  });
+  function firePing() { ping = { t: 0, total: 2 * (r - RE) / 3e8 }; K.show('limits'); }
   L.loop(dt => {
-    t += dt * speed * 0.25;
-    const c = S1.begin(), C = Theme.c, W = S1.w, H = S1.h, cx = W * 0.5, cy = H * 0.5, R = Math.min(W, H) * 0.46;
-    c.fillStyle = SPACE(); c.fillRect(0, 0, W, H); dot(c, cx, cy, 8, '#ffcf5a');
-    const map = a => logv ? R * (Math.log10(a / 0.3) / Math.log10(10 / 0.3)) : R * a / 10;
-    for (const [n, a, T] of PL) { const r = map(a); c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.strokeStyle = 'rgba(180,190,230,.35)'; c.lineWidth = 1; c.stroke(); const ang = t / T * TAU; const x = cx + r * Math.cos(ang), y = cy - r * Math.sin(ang); dot(c, x, y, 4, '#9ec5ff'); rich(c, n, x + 7, y - 7, { size: 10.5, color: '#dfe7ff' }); }
-    rich(c, logv ? 'orbits drawn on a log scale; inner planets lap the outer ones' : 'true scale', 10, H - 10, { size: 10.5, color: '#b9c4e0' });
-    S2.begin(); const pl = new Plot(S2, { xlabel: '*r*³ / AU³', ylabel: '*T*² / years²', xmin: 0, xmax: 1000, ymin: 0, ymax: 1000 });
-    pl.axes(); pl.curve(x => x, { color: C.green, width: 1.6 }); pl.cross(PL.map(([, a, T]) => [a ** 3, T * T]), { color: C.red, s: 5, width: 2 });
-    for (const [n, a, T] of PL) if (a > 4) pl.label(a ** 3, T * T, n, { dx: 8, dy: -8, size: 11, color: C.ink2 });
-    pl.label(40, 900, '*T*² ∝ *r*³: gradient 4π²/*GM*', { size: 12.5, w: 700, color: C.green });
-  }, [S1, S2]);
-  const g = Group(P.side, 'Solar System');
-  Slider(g, { id: 'kp-s', label: 'Time speed', min: 0.2, max: 4, step: 0.1, value: speed, fmt: v => fix(v, 1) + '×', oninput: v => speed = v });
-  Switch(g, { id: 'kp-l', label: 'Log-scale orbits', value: true, onchange: v => logv = v });
-  Note(P.side, 'Every planet lies on the same straight line of <i>T</i>² against <i>r</i>³ — Kepler’s third law, which follows directly from Newton’s law of gravitation.');
-  EqCard(P.below, 'Kepler’s third law (5.2.3)', [['\\frac{GMm}{r^2} = m\\omega^2 r = m\\frac{4\\pi^2}{T^2}r', 'gravity = centripetal force'], ['T^2 = \\frac{4\\pi^2}{GM}r^3', 'so T² ∝ r³']]);
-  Card(P.below, 'Geostationary satellites (5.2.4)', list(['Orbit period <b>24 hours</b> (one sidereal day), in the plane of the <b>equator</b>, moving in the <b>same direction</b> as the Earth rotates (west to east).', 'So it stays above the same point on the equator: fixed dish aerials can point at it.', 'Using T² = 4π²r³/GM with T = 86 400 s gives r ≈ 4.2 × 10⁷ m (about 36 000 km above the surface).', 'Uses: satellite TV and communications, weather monitoring.', 'Drawbacks: signal delay (~0.25 s round trip) and poor coverage near the poles.']));
-  Drill(P.below, { title: 'Orbits drill', gens: [
-    () => { const hk = randi(300, 30000); const r = RE + hk * 1e3; return { q: `Find the period (in hours) of a satellite in a circular orbit <b>${hk} km</b> above Earth.`, a: TAU * Math.sqrt(r ** 3 / (Gc * ME)) / 3600, unit: 'hours', steps: [`r = ${sci(r, 3)} m`, 'T = 2π√(r³/GM)', `= ${fix(TAU * Math.sqrt(r ** 3 / (Gc * ME)), 0)} s = ${fix(TAU * Math.sqrt(r ** 3 / (Gc * ME)) / 3600, 2)} h`] }; },
-    () => { const T = 86164; const r = Math.cbrt(Gc * ME * T * T / (4 * Math.PI ** 2)); return { q: 'Find the orbital radius of a geostationary satellite (T = 8.62 × 10⁴ s). Give r from the centre of the Earth.', a: r, unit: 'm', steps: ['r³ = GMT²/4π²', `r = ${sci(r, 3)} m`] }; },
+    const T = Tof(r);
+    if (!drag) tS += dt * warp;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const cx = narrow ? W / 2 : W * 0.4, cy = H * 0.52, sc = Math.min(narrow ? W : W * 0.8, H) * 0.46 / 5.4e7, R = RE * sc;
+    c.fillStyle = SPACE(); c.fillRect(0, 0, W, H);
+    for (let i = 0; i < 50; i++) dot(c, (i * 97.3) % W, (i * 53.1 + (i % 7) * 31) % H, 0.8, 'rgba(255,255,255,.35)');
+    const rot = TAU * tS / DAY; // Earth rotation, anticlockwise from above the North Pole
+    earthTop(c, cx, cy, R, rot);
+    // geostationary radius guide
+    c.beginPath(); c.arc(cx, cy, RGEO * sc, 0, TAU); c.setLineDash([4, 6]); c.strokeStyle = 'rgba(255,212,121,.35)'; c.lineWidth = 1; c.stroke(); c.setLineDash([]);
+    rich(c, 'geostationary radius 4.22 × 10⁷ m', cx, cy - RGEO * sc - 10, { align: 'center', size: 10.5, color: 'rgba(255,212,121,.75)' });
+    // dish on the equator
+    const da = rot + 0.6, dx = cx + Math.cos(da) * R, dy = cy - Math.sin(da) * R;
+    dot(c, dx, dy, 5, '#fff', '#333'); rich(c, 'dish', dx + 8 * Math.cos(da), dy - 8 * Math.sin(da) - 8, { size: 10.5, w: 700, color: '#fff' });
+    // satellite: polar orbits seen edge-on from above the pole sweep through the centre line
+    const sa = 0.6 + (retro ? -1 : 1) * TAU * tS / T;
+    let sx, sy;
+    if (polar) { sx = cx + Math.cos(0.6) * r * sc * Math.cos(sa * 1 - 0.6); sy = cy - Math.sin(0.6) * r * sc * Math.cos(sa - 0.6); line(c, [[cx - Math.cos(0.6) * r * sc, cy + Math.sin(0.6) * r * sc], [cx + Math.cos(0.6) * r * sc, cy - Math.sin(0.6) * r * sc]], { color: 'rgba(255,200,120,.4)', width: 1.4 }); }
+    else { sx = cx + Math.cos(sa) * r * sc; sy = cy - Math.sin(sa) * r * sc; c.beginPath(); c.arc(cx, cy, r * sc, 0, TAU); c.strokeStyle = 'rgba(255,200,120,.45)'; c.lineWidth = 1.4; c.stroke(); }
+    view = { cx, cy, sc, R, sx, sy, dx, dy };
+    // line of sight dish → satellite
+    const aligned = !polar && Math.abs(((sa - da) % TAU + TAU + Math.PI) % TAU - Math.PI) < 0.08;
+    line(c, [[dx, dy], [sx, sy]], { color: aligned ? 'rgba(127,224,168,.9)' : 'rgba(255,255,255,.15)', width: aligned ? 2 : 1, dash: aligned ? null : [3, 5] });
+    if (ping) { ping.t += dt; const f = (ping.t / 2.4) % 2, u = f < 1 ? f : 2 - f; dot(c, lerp(dx, sx, u), lerp(dy, sy, u), 4, '#ffd479'); if (ping.t > 4.8) { K.tick('ping'); ping = null; } rich(c, `signal up + down: 2 × ${fix((r - RE) / 1e3, 0)} km ÷ c = ${fix(2 * (r - RE) / 3e8, 3)} s`, W / 2, H - 14, { align: 'center', size: 12, w: 700, color: '#ffd479', bg: 'rgba(0,0,0,.4)' }); }
+    c.save(); c.translate(sx, sy); c.rotate(-sa); c.fillStyle = '#9fb6d8'; c.fillRect(-3, -13, 6, 8); c.fillRect(-3, 5, 6, 8); c.fillStyle = '#ffd479'; c.fillRect(-5, -5, 10, 10); c.restore();
+    rich(c, drag ? `r = ${sci(r, 3)} m` : 'drag the satellite', sx + 12, sy - 16, { size: 11, w: 700, color: '#ffd8a8', bg: 'rgba(0,0,0,.4)' });
+    rich(c, 'view from above the North Pole: the Earth turns anticlockwise (west → east)', 12, 16, { size: 11, color: 'rgba(220,230,250,.8)' });
+    // geostationary check: sat over the dish continuously for a simulated day
+    if (aligned && !drag) over += dt * warp; else over = 0;
+    if (over > DAY * 0.98) K.tick('geo');
+    if (T < DAY / 6 && !drag && tS > DAY * 0.5) K.tick('low');
+    if (retro && Math.abs(T - DAY) < 1800 && tS > DAY * 0.3) K.tick('retro');
+    if (polar && Math.abs(T - DAY) < 1800) K.tick('polar');
+    const state = polar ? 'polar orbit: swings north and south' : retro ? 'moving east to west: not geostationary' : Math.abs(T - DAY) < 600 ? 'GEOSTATIONARY: fixed above the dish' : T < DAY ? 'period < 24 h: overtakes the Earth' : 'period > 24 h: falls behind the Earth';
+    rich(c, state, narrow ? W / 2 : cx, 34, { align: 'center', size: 13, w: 700, color: state.startsWith('GEO') ? '#7fe0a8' : '#e4ecf8' });
+    // side table of planets (Kepler for the Solar System) on desktop
+    if (!narrow) { const tx = W * 0.79; let y = H * 0.2; rich(c, 'Solar System', tx, y, { size: 12, w: 800, color: '#e4ecf8' }); y += 20; for (const [n, a, Tp] of [['Mercury', 0.387, 0.241], ['Earth', 1, 1], ['Mars', 1.524, 1.881], ['Jupiter', 5.203, 11.86], ['Saturn', 9.537, 29.46]]) { rich(c, `${n}  T²/r³ = ${fix(Tp * Tp / a ** 3, 2)}`, tx, y, { size: 11, mono: true, color: '#cfd8ee' }); y += 18; } rich(c, '(years², AU³): all 1.00', tx, y + 4, { size: 10.5, color: 'rgba(220,230,250,.6)' }); }
+    // trace: T² against r³
+    S2.begin(); const pl = new Plot(S2, { xmin: 0, xmax: 14, ymin: 0, ymax: 14, xlabel: '*r*³ / 10²² m³', ylabel: '*T*² / 10⁹ s²', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.curve(x => x * 1e22 * 4 * Math.PI ** 2 / GM / 1e9, { color: alpha(C.green, 0.7), width: 1.4, dash: [5, 4] });
+    pl.cross(rec, { color: C.violet, s: 5, width: 2 }); pl.dots([[r ** 3 / 1e22, T * T / 1e9]], { r: 5, color: C.red });
+    pl.label(0.5, 12.6, `gradient 4π²/*GM* = ${sci(4 * Math.PI ** 2 / GM, 3)} s² m⁻³`, { size: 11.5, w: 600, color: C.ink2 });
+    ro.set('r', `${sci(r, 3)} m`); ro.set('h', `${fix((r - RE) / 1e3, 0)} km`); ro.set('T', `${fix(T / 3600, 2)} h`); ro.set('k', `${sci(T * T / r ** 3, 3)} s² m⁻³`);
+  }, [S, S2]);
+  const g = Group(P.side, 'Orbit');
+  const rs = Slider(g, { id: 'kp-r', label: 'Orbit radius <i>r</i>', min: 6.8, max: 52, step: 0.01, value: r / 1e6, unit: '× 10⁶ m', fmt: v => fix(v, 2), oninput: v => { r = v * 1e6; over = 0; K.show('kepler'); } });
+  Switch(g, { label: 'East → west (retrograde)', value: false, onchange: v => { retro = v; over = 0; K.show('dir'); } });
+  Switch(g, { label: 'Polar orbit', value: false, onchange: v => { polar = v; over = 0; K.show('equator'); } });
+  Slider(g, { id: 'kp-w', label: 'Time warp', min: 600, max: 14400, step: 600, value: warp, fmt: v => `1 s = ${fix(v / 3600, 1)} h`, oninput: v => warp = v });
+  const b = Btns(g);
+  Btn(b, 'Record orbit', () => { const T = Tof(r), p = [r ** 3 / 1e22, T * T / 1e9]; if (p[0] <= 14 && !rec.some(q => Math.abs(q[0] - p[0]) < 0.3)) rec.push(p); if (rec.length >= 4) K.tick('line'); K.show('kepler'); }, 'pri');
+  Btn(b, '24 h orbit', () => { r = RGEO; rs.set(r / 1e6); over = 0; tS = 0; });
+  Btn(b, 'Ping signal', firePing);
+  const ro = Readout(Group(P.side, 'This orbit'), [['r', 'Radius <i>r</i>'], ['h', 'Height above surface'], ['T', 'Period <i>T</i> = 2π√(<i>r</i>³/<i>GM</i>)', 'hl'], ['k', '<i>T</i>²/<i>r</i>³']]);
+  K.panel('Tap the satellite, dish or Earth');
+  K.tiles('5.2.3–5.2.4 · Kepler’s third law and geostationary satellites', `<p class="key" style="margin-top:10px">Derivation: ${T('\\frac{GMm}{r^2} = m\\omega^2 r = m\\frac{4\\pi^2}{T^2}r \\;\\Rightarrow\\; T^2 = \\frac{4\\pi^2}{GM}r^3')}</p>`);
+  Drill(P.below, { title: 'Orbits drill', cls: 'wide', gens: [
+    () => { const hk = randi(300, 30000); const r = RE + hk * 1e3; return { q: `Find the period (in hours) of a satellite in a circular orbit <b>${hk} km</b> above Earth.`, a: Tof(r) / 3600, unit: 'hours', steps: [`r = ${sci(r, 3)} m`, 'T = 2π√(r³/GM)', `= ${fix(Tof(r), 0)} s = ${fix(Tof(r) / 3600, 2)} h`] }; },
+    () => ({ q: 'Find the orbital radius of a geostationary satellite (T = 24 h = 8.64 × 10⁴ s), measured from the centre of the Earth.', a: RGEO, unit: 'm', steps: ['r³ = GMT²/4π²', `r = ${sci(RGEO, 3)} m`] }),
     () => { const a = +rand(1.5, 20).toFixed(2); return { q: `A planet orbits the Sun at <b>${a} AU</b>. Using Kepler’s third law (Earth: 1 AU, 1 year), find its period in years.`, a: a ** 1.5, unit: 'years', steps: ['T² ∝ r³ ⇒ T = r^1.5 in Earth units', `= ${a}^1.5 = ${fix(a ** 1.5, 3)} years`] }; },
+    () => ({ q: 'Which is NOT a property of a geostationary satellite?', options: ['It orbits over the poles', 'Its period is 24 hours', 'It orbits above the equator', 'It moves in the same direction as the Earth rotates'], correct: 0, why: 'It must be equatorial: a polar orbit swings north–south.' }),
+    () => ({ q: 'Satellite A orbits at 4 times the radius of satellite B. T_A / T_B = ?', options: ['8', '4', '16', '2'], correct: 0, why: 'T ∝ r^(3/2) = 4^1.5 = 8.' }),
+    () => ({ q: 'Give a disadvantage of geostationary satellites for communication.', options: ['A noticeable signal delay, and poor coverage near the poles', 'They move across the sky so dishes must track them', 'They only work at night', 'They need a polar ground station'], correct: 0, why: 'About 0.24 s up and down; they sit over the equator so polar regions see them very low or not at all.' }),
   ] });
 }
 
@@ -7938,8 +8203,8 @@ topic({
     ['5.2.4', 'demonstrate an understanding of the properties and uses of geostationary satellites', 'kepler'],
   ],
   labs: [
-    { id: 'orbit', title: 'Orbit simulator', hint: 'gravity = centripetal', spec: ['5.2.1', '5.2.2'], mount: mountOrbit },
-    { id: 'kepler', title: 'Kepler & geostationary', hint: 'T² ∝ r³', spec: ['5.2.3', '5.2.4'], mount: mountKepler },
+    { id: 'orbit', title: 'Orbit simulator', hint: 'gravity = centripetal', spec: ['5.2.1', '5.2.2'], mount: mountOrbit, noFill: true },
+    { id: 'kepler', title: 'Kepler & geostationary', hint: 'T² ∝ r³', spec: ['5.2.3', '5.2.4'], mount: mountKepler, noFill: true },
   ],
   equations: [['F = \\frac{Gm_1m_2}{r^2}', ''], ['g = \\frac{GM}{r^2}', ''], ['T^2 = \\frac{4\\pi^2}{GM}r^3', ''], ['v = \\sqrt{\\frac{GM}{r}}', '']],
   traps: ['<i>r</i> is measured from the <b>centre</b> of the planet: add the height to the radius.', 'Square the distance: doubling r quarters F and g.', 'Geostationary: period 24 h, equatorial, same rotation direction — all three.', 'Satellite mass cancels: orbit speed and period don’t depend on it.'],
@@ -7961,81 +8226,196 @@ topic({
 const k = 8.99e9, e = 1.6e-19, G = 9.81;
 
 /* ---------- Lab A: Coulomb's law & radial field ---------- */
+const CTERMS = {
+  coulomb: ['Coulomb’s law', 'The force between two point charges is <b>proportional to the product of the charges</b> and <b>inversely proportional to the square of their separation</b>: F = Q₁Q₂/4πε₀r².'],
+  eps: ['ε₀ and units', 'ε₀ = 8.85 × 10⁻¹² F m⁻¹, so 1/4πε₀ = 8.99 × 10⁹ N m² C⁻². Convert <b>µC → × 10⁻⁶ C</b> and <b>cm → × 10⁻² m</b> before you substitute.'],
+  sign: ['Like repel, unlike attract', 'If Q₁Q₂ is positive the force is repulsive; if negative, attractive. Gravity only ever attracts.'],
+  n3: ['Equal and opposite', 'Each charge feels a force of the <b>same size</b> in opposite directions (Newton’s third law), even if one charge is far bigger.'],
+  E: ['Electric field strength', 'The <b>force per unit positive charge</b> on a small test charge: E = F/q. Unit N C⁻¹ (≡ V m⁻¹). A vector: it points <b>away from +</b>, towards −.'],
+  Erad: ['Radial field E = Q/4πε₀r²', 'Put F = Qq/4πε₀r² into E = F/q. The field of a point charge falls as 1/r². Fields from two charges add as <b>vectors</b>.'],
+};
+const CMISSIONS = [
+  ['attract', 'Make the charges <b>attract</b>', 'sign'],
+  ['quarter', 'Drag Q₂ to <b>double</b> the separation: F falls to ¼', 'coulomb'],
+  ['big', 'Make Q₁ <b>5× bigger</b> than Q₂: the forces stay equal', 'n3'],
+  ['unit', 'Set +1 µC and +1 µC at <b>10 cm</b>: get F = 0.90 N', 'eps'],
+  ['probe', 'Drag the <b>probe</b> P to read the field strength', 'E'],
+  ['null', 'With like charges, put P where <b>E = 0</b>', 'Erad'],
+];
 function mountCoulomb(P, L) {
-  const S1 = L.stage(P.stageBox, { aspect: 2.4, minH: 220, maxH: 300, mobileAspect: 1.3 });
-  const S2 = L.stage(P.stageBox, { aspect: 2.4, minH: 240, maxH: 340, plain: true });
-  let Q1 = 4, Q2 = -2, r = 0.3, drag = false;
-  const geo = () => ({ x1: S1.w * 0.2, y: S1.h * 0.55, sc: S1.w * 0.6 / 0.6 });
-  Pointer(S1, { hit: (x) => Math.abs(x - (geo().x1 + r * geo().sc)) < 30 ? 'b' : null, down: () => drag = true, up: () => drag = false, move: (_, x) => { const g = geo(); r = clamp(Math.round((x - g.x1) / g.sc * 100) / 100, 0.05, 0.6); sr.set(r); } });
+  const S = L.stage(P.stageBox, { aspect: 2, minH: 300, maxH: 460, mobileAspect: 1.05 });
+  const S2 = a2trace(L, P);
+  let q1 = 2, q2 = 1, x2 = 0.2, probe = [0.62, 0.22], drag = null, ref = null; // charges µC, x2 separation in m, probe fractional
+  const K = A2Kit(P, { key: 'a2-coulomb', terms: CTERMS, missions: CMISSIONS, first: 'coulomb' });
+  const RANGE = 0.5; // metres across the track
+  let G0 = null;
+  const r2off = q => 12 + Math.min(Math.abs(q), 5) * 2.4 + 16;
+  const geo = () => { const W = S.w, H = S.h, x0 = W * 0.12, x1 = W * 0.9, y = H * 0.6, s = (x1 - x0) / RANGE; return { W, H, x0, x1, y, s, X2: x0 + x2 * s }; };
+  const Efield = (mx, my, g) => { let ex = 0, ey = 0; for (const [q, x] of [[q1 * 1e-6, 0], [q2 * 1e-6, x2]]) { const dx = mx - x, dy = my, r2 = Math.max(dx * dx + dy * dy, 1e-4), r = Math.sqrt(r2); ex += k * q * dx / (r2 * r); ey += k * q * dy / (r2 * r); } return [ex, ey]; };
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0 || geo(); if (hyp(x - probe[0] * g.W, y - probe[1] * g.H) < 22) return 'probe'; if (hyp(x - g.X2, y - g.y) < 30) return 'q2'; if (hyp(x - g.x0, y - g.y) < 30) return 'q1'; return null; },
+    down: t => { drag = t; if (t === 'q2') { ref = { r: x2, F: Math.abs(k * q1 * q2 * 1e-12 / (x2 * x2)) }; K.show('coulomb'); } else if (t === 'probe') K.show('E'); else K.show('sign'); },
+    move: (t, x, y) => { const g = G0 || geo(); if (t === 'q2') { x2 = clamp((x - g.x0) / g.s, 0.02, RANGE); ds.set(x2 * 100); } else if (t === 'probe') { probe = [clamp(x / g.W, 0.03, 0.97), clamp(y / g.H, 0.06, 0.94)]; K.tick('probe'); } },
+    up: () => { drag = null; },
+  });
   L.loop(() => {
-    const F = k * Q1 * 1e-6 * Q2 * 1e-6 / (r * r), c = S1.begin(), C = Theme.c, g = geo(), W = S1.w;
-    const x2 = g.x1 + r * g.sc;
-    const drawQ = (x, q) => { dot(c, x, g.y, 12 + Math.abs(q) * 2, q > 0 ? C.red : C.blue, C.paper2); rich(c, `${q > 0 ? '+' : ''}${q} µC`, x, g.y - 32 - Math.abs(q) * 2, { align: 'center', size: 12.5, w: 700, color: q > 0 ? C.red : C.blue }); };
-    drawQ(g.x1, Q1); drawQ(x2, Q2); if (drag) handle(c, x2, g.y + 34, C.ink, true);
-    const fl = clamp(Math.abs(F) * 1.2, 6, 140), att = F < 0;
-    arrow(c, g.x1, g.y, g.x1 + (att ? fl : -fl), g.y, { color: C.green, width: 3 }); arrow(c, x2, g.y, x2 + (att ? -fl : fl), g.y, { color: C.green, width: 3 });
-    arrow(c, g.x1, g.y + 50, x2, g.y + 50, { color: C.muted, width: 1.2, both: true, head: 6 }); rich(c, `*r* = ${fix(r * 100, 0)} cm (drag)`, (g.x1 + x2) / 2, g.y + 64, { align: 'center', size: 12, color: C.ink2 });
-    rich(c, att ? `attractive: ${fix(Math.abs(F), 2)} N on each (Newton 3)` : `repulsive: ${fix(Math.abs(F), 2)} N on each`, W / 2, 22, { align: 'center', size: 13.5, w: 700, color: C.green });
-    S2.begin(); const pl = new Plot(S2, { xlabel: 'distance *r* / m', ylabel: 'field strength *E* of *Q*₁ / 10⁶ N C⁻¹', xmin: 0, xmax: 0.62, ymin: 0, ymax: k * Math.abs(Q1) * 1e-6 / 0.05 ** 2 / 1e6 * 1.05 });
-    pl.axes(); pl.curve(x => k * Math.abs(Q1) * 1e-6 / (x * x) / 1e6, { color: C.red, width: 2.4, a: 0.045 });
-    pl.dots([[r, k * Math.abs(Q1) * 1e-6 / (r * r) / 1e6]], { color: C.blue, r: 6, stroke: C.paper2 });
-    pl.label(r, k * Math.abs(Q1) * 1e-6 / (r * r) / 1e6, `*E* = ${sci(k * Math.abs(Q1) * 1e-6 / (r * r), 3)} N C⁻¹ at *Q*₂`, { dx: 10, dy: -12, size: 12, w: 600, color: C.blue, bg: alpha(C.paper2, .85) });
-    ro.set('F', `${fix(F, 3)} N`); ro.set('E', `${sci(k * Math.abs(Q1) * 1e-6 / (r * r), 3)} N C⁻¹`); ro.set('x', `${fix(1 / (r * r), 1)} m⁻²`);
-  }, [S1, S2]);
+    const g = geo(); G0 = g; const c = S.begin(), C = Theme.c, { W, H, x0, y, s, X2 } = g;
+    const F = k * q1 * q2 * 1e-12 / (x2 * x2), Fm = Math.abs(F), rep = F > 0;
+    // field lines (screen-space, using the same charges)
+    if (window.PSFields) PSFields.drawLines(c, [{ x: x0, y, q: q1 / 1.5 }, { x: X2, y, q: q2 / 1.5 }].filter(p => Math.abs(p.q) > 0.05), W, H, alpha(C.orange, 0.35), false);
+    // ruler
+    line(c, [[x0, H - 26], [g.x1, H - 26]], { color: C.ink2, width: 1.2 });
+    for (let i = 0; i <= 50; i += 5) { const xx = x0 + i / 100 * s; line(c, [[xx, H - 26], [xx, H - (i % 10 ? 30 : 34)]], { color: C.ink2, width: 1 }); if (i % 10 === 0) rich(c, `${i}`, xx, H - 12, { align: 'center', size: 10, color: C.muted }); }
+    rich(c, 'cm', g.x1 + 8, H - 12, { size: 10, color: C.muted });
+    line(c, [[x0, y + 34], [X2, y + 34]], { color: C.ink2, width: 1.2 }); arrow(c, (x0 + X2) / 2, y + 34, x0 + 2, y + 34, { color: C.ink2, width: 1.2, head: 7 }); arrow(c, (x0 + X2) / 2, y + 34, X2 - 2, y + 34, { color: C.ink2, width: 1.2, head: 7 });
+    rich(c, `r = ${fix(x2 * 100, 1)} cm = ${fix(x2, 3)} m`, (x0 + X2) / 2, y + 50, { align: 'center', size: 11.5, w: 600, color: C.ink2, bg: alpha(C.paper2, 0.85) });
+    // force arrows: equal length on both
+    const al = clamp(18 + 26 * Math.log10(1 + Fm * 20), 14, 110), dir = rep ? 1 : -1;
+    arrow(c, x0, y, x0 - dir * al, y, { color: C.violet, width: 3.4, head: 12 }); arrow(c, X2, y, X2 + dir * al, y, { color: C.violet, width: 3.4, head: 12 });
+    rich(c, `${num(Fm, 3)} N`, x0 - dir * al * 0.5, y - 18, { align: 'center', size: 11.5, w: 700, color: C.violet, bg: alpha(C.paper2, 0.8) }); rich(c, `${num(Fm, 3)} N`, X2 + dir * al * 0.5, y - 18, { align: 'center', size: 11.5, w: 700, color: C.violet, bg: alpha(C.paper2, 0.8) });
+    for (const [q, x, nm] of [[q1, x0, 'Q₁'], [q2, X2, 'Q₂']]) { const r = 12 + Math.min(Math.abs(q), 5) * 2.4, col = q > 0 ? C.red : q < 0 ? C.blue : C.muted; const gr = c.createRadialGradient(x - r * .35, y - r * .35, 1, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(.3, col); gr.addColorStop(1, alpha(col, .8)); c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = gr; c.fill(); rich(c, q > 0 ? '+' : q < 0 ? '−' : '0', x, y + 1, { align: 'center', size: 16, w: 800, color: '#fff' }); rich(c, `${nm} = ${q > 0 ? '+' : ''}${fix(q, 1)} µC`, x, y - r - 30, { align: 'center', size: 11.5, w: 700, color: col }); }
+    rich(c, 'drag Q₂', X2, y + r2off(q2), { align: 'center', size: 10.5, color: C.muted });
+    // probe
+    const pxm = (probe[0] * W - x0) / s, pym = -(probe[1] * H - y) / s, [ex, ey] = Efield(pxm, pym), Em = hyp(ex, ey), PX = probe[0] * W, PY = probe[1] * H;
+    if (Em > 0) { const l = clamp(10 + 16 * Math.log10(1 + Em / 1e4), 8, 80); arrow(c, PX, PY, PX + ex / Em * l, PY - ey / Em * l, { color: C.green, width: 2.6, head: 10 }); }
+    c.beginPath(); c.arc(PX, PY, 8, 0, TAU); c.fillStyle = C.paper2; c.fill(); c.strokeStyle = C.green; c.lineWidth = 2; c.stroke(); rich(c, 'P', PX, PY + 1, { align: 'center', size: 10, w: 800, color: C.green });
+    rich(c, `E = ${num(Em, 3)} N C⁻¹`, PX + 12, PY - 16, { size: 11.5, w: 700, color: C.green, bg: alpha(C.paper2, 0.85) });
+    rich(c, rep ? 'like charges: repel' : F < 0 ? 'unlike charges: attract' : 'no force', W / 2, 18, { align: 'center', size: 13, w: 700, color: C.ink2 });
+    // missions
+    if (F < 0) K.tick('attract');
+    if (ref && drag === 'q2' && Math.abs(x2 / ref.r - 2) < 0.05) K.tick('quarter');
+    if (q2 !== 0 && Math.abs(q1 / q2) >= 4.95) K.tick('big');
+    if (q1 === 1 && q2 === 1 && Math.abs(x2 - 0.1) < 0.002) K.tick('unit');
+    if (q1 * q2 > 0 && Em < 400 && drag === 'probe') K.tick('null');
+    // trace: F against r
+    S2.begin(); const pl = new Plot(S2, { xmin: 0, xmax: 50, ymin: 0, ymax: Math.max(1, Fm * 2.2), xlabel: '*r* / cm', ylabel: '*F* / N', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.curve(rc => (rc > 1 ? Math.abs(k * q1 * q2 * 1e-12) / (rc / 100) ** 2 : NaN), { color: C.violet, width: 2 });
+    pl.dots([[x2 * 100, Fm]], { r: 5, color: C.red }); pl.label(x2 * 100 + 1.5, Fm, `${num(Fm, 3)} N`, { size: 11.5, w: 700, color: C.red });
+    pl.label(22, pl.ymax * 0.8, '*F* ∝ 1/*r*²', { size: 12.5, w: 700, color: C.ink2 });
+    ro.set('F', `${num(Fm, 3)} N ${rep ? '(repulsive)' : F < 0 ? '(attractive)' : ''}`); ro.set('E', `${num(Em, 3)} N C⁻¹`); ro.set('E1', `${num(k * Math.abs(q1) * 1e-6 / (x2 * x2), 3)} N C⁻¹`);
+  }, [S, S2]);
   const g = Group(P.side, 'Charges');
-  Slider(g, { id: 'cl-q1', label: '<i>Q</i>₁', min: -6, max: 6, step: 0.5, value: Q1, unit: 'µC', fmt: v => fix(v, 1), oninput: v => Q1 = v || 0.5 });
-  Slider(g, { id: 'cl-q2', label: '<i>Q</i>₂', min: -6, max: 6, step: 0.5, value: Q2, unit: 'µC', fmt: v => fix(v, 1), oninput: v => Q2 = v || 0.5 });
-  const sr = Slider(g, { id: 'cl-r', label: 'Separation <i>r</i>', min: 0.05, max: 0.6, step: 0.01, value: r, unit: 'm', fmt: v => fix(v, 2), oninput: v => r = v });
-  const ro = Readout(Group(P.side, 'Force'), [['F', 'Force (− = attractive)', 'hl'], ['E', 'Field of <i>Q</i>₁ at <i>Q</i>₂'], ['x', '1/<i>r</i>²']]);
-  Note(P.side, 'Halve the distance and the force goes up <b>four</b> times: an inverse-square law, exactly like gravity — but it can repel.');
-  EqCard(P.below, 'Coulomb’s law (5.3.1–5.3.2)', [['F = \\frac{Q_1Q_2}{4\\pi\\varepsilon_0 r^2}', '1/4πε₀ = 8.99 × 10⁹ N m² C⁻²'], ['E = \\frac{F}{q}', 'force per unit positive charge'], ['E = \\frac{Q}{4\\pi\\varepsilon_0 r^2}', 'radial field']]);
-  Card(P.below, 'Definitions', list(['<b>Coulomb’s law:</b> the force between two point charges is proportional to the product of the charges and inversely proportional to the square of their separation.', '<b>Electric field strength</b> at a point is the force per unit positive charge on a small test charge placed there. Unit N C⁻¹ (≡ V m⁻¹). It is a vector.', 'ε₀ = 8.85 × 10⁻¹² F m⁻¹ is the permittivity of free space.']));
-  Drill(P.below, { title: 'Coulomb drill', gens: [
-    () => { const q1 = randi(1, 9), q2 = randi(1, 9), r2 = randi(2, 50); return { q: `Find the force between charges of <b>${q1} µC</b> and <b>${q2} µC</b> placed <b>${r2} cm</b> apart.`, a: k * q1 * q2 * 1e-12 / (r2 / 100) ** 2, unit: 'N', steps: ['F = kQ₁Q₂/r²', `= 8.99×10⁹ × ${q1}×10⁻⁶ × ${q2}×10⁻⁶ / ${(r2 / 100).toFixed(2)}² = ${fix(k * q1 * q2 * 1e-12 / (r2 / 100) ** 2, 3)} N`] }; },
-    () => { const q1 = randi(1, 50), r2 = +rand(0.05, 2).toFixed(2); return { q: `Find the electric field strength <b>${r2} m</b> from a point charge of <b>${q1} nC</b>.`, a: k * q1 * 1e-9 / (r2 * r2), unit: 'N C⁻¹', steps: ['E = kQ/r²', `= 8.99×10⁹ × ${q1}×10⁻⁹ / ${r2}² = ${fix(k * q1 * 1e-9 / (r2 * r2), 1)} N C⁻¹`] }; },
-    () => { const r2 = 5.3e-11; return { q: 'Find the electrostatic force between the proton and electron in hydrogen (r = 5.3 × 10⁻¹¹ m).', a: k * e * e / (r2 * r2), unit: 'N', steps: ['F = ke²/r²', `= ${sci(k * e * e / (r2 * r2), 3)} N`] }; },
+  Slider(g, { id: 'cl-1', label: 'Q₁', min: -5, max: 5, step: 0.5, value: q1, unit: 'µC', fmt: v => (v > 0 ? '+' : '') + fix(v, 1), oninput: v => { q1 = v; K.show('sign'); } });
+  Slider(g, { id: 'cl-2', label: 'Q₂', min: -5, max: 5, step: 0.5, value: q2, unit: 'µC', fmt: v => (v > 0 ? '+' : '') + fix(v, 1), oninput: v => { q2 = v; K.show('sign'); } });
+  const ds = Slider(g, { id: 'cl-r', label: 'Separation <i>r</i>', min: 2, max: 50, step: 0.5, value: x2 * 100, unit: 'cm', fmt: v => fix(v, 1), oninput: v => { x2 = v / 100; K.show('coulomb'); } });
+  const ro = Readout(Group(P.side, 'Readings'), [['F', 'Force on each charge', 'hl'], ['E', 'Field strength at P'], ['E1', 'Field of Q₁ alone at Q₂']]);
+  K.panel('Tap a charge or the probe');
+  K.tiles('5.3.1–5.3.2 · Coulomb’s law and field strength: the terms', `<div class="eqs" style="margin-top:10px">${[['F = \\frac{Q_1Q_2}{4\\pi\\varepsilon_0 r^2}', ''], ['E = \\frac{F}{q}', 'N C⁻¹'], ['E = \\frac{Q}{4\\pi\\varepsilon_0 r^2}', 'point charge']].map(([a, b]) => `<div class="eqrow"><span>${T(a)}</span><small>${b}</small></div>`).join('')}</div>`);
+  Drill(P.below, { title: 'Coulomb drill', cls: 'wide', gens: [
+    () => { const Q1 = randi(1, 9), Q2 = randi(1, 9), r = randi(2, 30); const F = k * Q1 * Q2 * 1e-12 / (r / 100) ** 2; return { q: `Two point charges of <b>${Q1} µC</b> and <b>${Q2} µC</b> are <b>${r} cm</b> apart. Find the force between them.`, a: F, unit: 'N', steps: [`Convert: ${Q1}×10⁻⁶ C, ${Q2}×10⁻⁶ C, ${r / 100} m`, `F = Q₁Q₂/4πε₀r² = 8.99×10⁹ × ${Q1}×10⁻⁶ × ${Q2}×10⁻⁶ / ${r / 100}² = ${num(F, 3)} N`] }; },
+    () => { const Q = randi(1, 50), r = randi(5, 80); const E = k * Q * 1e-9 / (r / 100) ** 2; return { q: `Find the electric field strength <b>${r} cm</b> from a point charge of <b>${Q} nC</b>.`, a: E, unit: 'N C⁻¹', steps: [`E = Q/4πε₀r² = 8.99×10⁹ × ${Q}×10⁻⁹ / ${r / 100}²`, `= ${num(E, 3)} N C⁻¹`] }; },
+    () => ({ q: 'Define electric field strength at a point.', options: ['The force per unit positive charge on a small test charge at that point', 'The force on any charge at that point', 'The charge per unit force', 'The potential difference per unit charge'], correct: 0, why: 'E = F/q for a small positive test charge.' }),
+    () => ({ q: 'The separation of two point charges is halved. The force between them…', options: ['becomes 4 times bigger', 'doubles', 'halves', 'becomes ¼'], correct: 0, why: 'F ∝ 1/r²: (½)⁻² = 4.' }),
+    () => ({ q: 'Charge A is +8 µC and charge B is +2 µC. Compared with the force on B, the force on A is…', options: ['the same size, opposite direction', '4 times bigger', '4 times smaller', 'the same size, same direction'], correct: 0, why: 'Newton’s third law: equal and opposite, whatever the charges.' }),
   ] });
 }
 
-/* ---------- Lab B: uniform field between plates ---------- */
+const PTERMS = {
+  Euni: ['E = V/d', 'Between parallel plates the field is <b>uniform</b>: E = V/d, where V is the pd and d the plate separation. Halve d and E doubles.'],
+  units: ['N C⁻¹ = V m⁻¹', 'E = F/q gives N C⁻¹; E = V/d gives V m⁻¹. They are the <b>same unit</b>.'],
+  dir: ['Field direction', 'From the <b>+ plate to the − plate</b>: the direction of the force on a positive charge. A negative charge is pushed the <b>other way</b>.'],
+  balance: ['Balanced charged drop', 'A drop of charge q hovers when the electric force equals its weight: <b>qE = mg</b>, so qV/d = mg.'],
+  compare: ['Electric vs gravitational', 'Both fields here are uniform. Gravity: g = F/m, acts on mass, attractive only. Electric: E = F/q, acts on charge, can push either way.'],
+  tiny: ['Gravity is tiny for particles', 'On an electron in a field of 10⁴ V m⁻¹, eE is about <b>10¹⁵ times</b> its weight: ignore gravity for electrons and protons.'],
+};
+const PMISSIONS = [
+  ['hover', 'Make the oil drop <b>hover</b> for 3 s', 'balance'],
+  ['two', 'Give the drop <b>twice the charge</b>: it hovers at half the pd', 'balance'],
+  ['half', 'Halve <b>d</b> at fixed V: E doubles', 'Euni'],
+  ['unit', 'Set E to exactly <b>2.0 × 10⁵ V m⁻¹</b>', 'units'],
+  ['flip', 'Reverse the plates: the drop falls <b>faster</b> than free fall', 'dir'],
+  ['elec', 'Swap the drop for an <b>electron</b>', 'tiny'],
+];
 function mountPlates(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 460, mobileAspect: 1.05 });
-  let V = 2000, dmm = 10, drop = { y: 0.3, vy: 0 }, nq = 3, m = 4e-15, t = 0;
+  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 470, mobileAspect: 1.05 });
+  const S2 = a2trace(L, P);
+  const rho = 900, rd = 1.0e-6, md = 4 / 3 * Math.PI * rd ** 3 * rho, eta = 1.8e-5, WARP = 25;
+  let V = 1500, d = 0.01, n = 1, flip = false, elec = false, yf = 0.5, vy = 0, t = 0, hist = [], hoverT = 0, dRef = null, eT = 0;
+  const K = A2Kit(P, { key: 'a2-plates', terms: PTERMS, missions: PMISSIONS, first: 'Euni' });
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (Math.abs(y - g.bot) < 14 && x > g.px0 && x < g.px1) return 'plate'; if (hyp(x - g.dx, y - g.dy) < 22) return 'drop'; if (y > g.top && y < g.bot) return 'gap'; return null; },
+    down: t2 => { if (t2 === 'plate') { dRef = { d, V }; K.show('Euni'); } else if (t2 === 'drop') K.show(elec ? 'tiny' : 'balance'); else K.show('compare'); },
+    move: (t2, x, y) => { if (t2 !== 'plate') return; const g = G0; d = clamp(d + (y - g.bot) / g.sc, 0.004, 0.02); dsl.set(d * 1000); },
+    up: () => {},
+  });
   L.loop(dt => {
-    t += dt;
-    const d = dmm / 1000, E = V / d, q = nq * e, Fe = q * E, Wt = m * G;
-    // oil drop with drag: terminal-ish motion, scaled for display
-    const net = Fe - Wt, target = clamp(net / Wt, -3, 3) * 0.12; drop.vy += (target - drop.vy) * Math.min(1, dt * 4); drop.y = clamp(drop.y - drop.vy * dt, 0.03, 0.97); if (drop.y === 0.03 || drop.y === 0.97) drop.vy = 0;
-    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, top = H * 0.16, bot = H * 0.84, x0 = W * 0.08, x1 = W * 0.62;
-    c.fillStyle = C.red; c.fillRect(x0, top - 10, x1 - x0, 10); c.fillStyle = C.blue; c.fillRect(x0, bot, x1 - x0, 10);
-    rich(c, `+${V} V`, x1 + 10, top - 5, { size: 12, w: 700, color: C.red }); rich(c, '0 V', x1 + 10, bot + 5, { size: 12, w: 700, color: C.blue });
-    for (let i = 0; i < 9; i++) { const x = x0 + 20 + i * (x1 - x0 - 40) / 8; arrow(c, x, top + 4, x, bot - 4, { color: alpha(C.orange, .45), width: 1.2, head: 7 }); }
-    for (let j = 1; j < 5; j++) { const y = top + (bot - top) * j / 5; line(c, [[x0, y], [x1, y]], { color: alpha(C.green, .6), width: 1, dash: [4, 4] }); rich(c, `${fix(V * (1 - j / 5), 0)} V`, x0 - 6, y, { align: 'right', size: 10, mono: true, color: C.green }); }
-    const dx = (x0 + x1) / 2, dy = top + drop.y * (bot - top);
-    dot(c, dx, dy, 8, C.orange, C.paper2); rich(c, `${nq}e`, dx + 12, dy - 12, { size: 11, w: 700, color: C.orange });
-    const sc = 40 / Math.max(Fe, Wt);
-    arrow(c, dx - 14, dy, dx - 14, dy - Fe * sc, { color: C.red, width: 2.4 }); rich(c, '*qE*', dx - 20, dy - Fe * sc, { align: 'right', size: 12, color: C.red });
-    arrow(c, dx + 14, dy, dx + 14, dy + Wt * sc, { color: C.violet, width: 2.4 }); rich(c, '*mg*', dx + 20, dy + Wt * sc, { size: 12, color: C.violet });
-    const bal = Math.abs(net) / Wt < 0.03;
-    rich(c, bal ? 'BALANCED: qE = mg' : net > 0 ? 'electric force > weight: drop rises' : 'weight > electric force: drop falls', (x0 + x1) / 2, H - 10, { align: 'center', size: 13, w: 700, color: bal ? C.green : C.ink2 });
-    // side info
-    const sx = W * 0.8; rich(c, '*E* = *V*/*d*', sx, H * 0.3, { align: 'center', size: 16, w: 700, color: C.ink }); rich(c, `= ${sci(E, 3)} V m⁻¹`, sx, H * 0.3 + 26, { align: 'center', size: 13, mono: true, color: C.ink2 });
-    rich(c, `balancing pd = mgd/q = ${fix(Wt * d / q, 0)} V`, sx, H * 0.55, { align: 'center', size: 12, color: C.muted });
-    ro.set('E', `${sci(E, 3)} N C⁻¹`); ro.set('F', `${sci(Fe, 3)} N`); ro.set('W', `${sci(Wt, 3)} N`); ro.set('Vb', `${fix(Wt * d / q, 0)} V`);
-  }, [S]);
+    t += dt; const E = V / d, sgnE = flip ? -1 : 1; // + : field points down (top plate +)
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const px0 = W * 0.08, px1 = narrow ? W * 0.8 : W * 0.66, sc = (H * 0.62) / 0.02, cy = H * 0.5, top = cy - d * sc / 2, bot = cy + d * sc / 2;
+    // physics
+    if (!elec) {
+      const q = n * e, Fe = sgnE * q * E, Wt = md * G, net = Fe - Wt; // up positive; field down pushes negative drop up
+      const vt = net / (6 * Math.PI * eta * rd); vy += (vt - vy) * Math.min(1, dt * 8);
+      yf = clamp(yf - vy * dt * WARP / d, 0.04, 0.96);
+      hoverT = Math.abs(vy) < 2e-6 && yf > 0.05 && yf < 0.95 ? hoverT + dt : 0;
+      if (hoverT > 3) { K.tick('hover'); if (n === 2) K.tick('two'); }
+      if (flip && V >= 500 && vy < -1.3e-4) K.tick('flip');
+      hist.push([t, vy * 1e3]);
+    } else { eT += dt; if (eT > 1.2) eT = 0; }
+    if (hist.length > 400) hist.shift();
+    if (dRef && Math.abs(d / dRef.d - 0.5) < 0.03 && V === dRef.V) K.tick('half');
+    if (Math.abs(E - 2e5) < 1e3) K.tick('unit');
+    G0 = { px0, px1, top, bot, sc, dx: (px0 + px1) / 2, dy: top + yf * (bot - top) };
+    // plates
+    const topCol = sgnE > 0 ? C.red : C.blue, botCol = sgnE > 0 ? C.blue : C.red;
+    c.fillStyle = topCol; rrect(c, px0, top - 10, px1 - px0, 10, 3); c.fill(); c.fillStyle = botCol; rrect(c, px0, bot, px1 - px0, 10, 3); c.fill();
+    const nn = Math.max(6, Math.round((px1 - px0) / 44));
+    for (let i = 0; i < nn; i++) { const x = px0 + (i + 0.5) * (px1 - px0) / nn; rich(c, sgnE > 0 ? '+' : '−', x, top - 20, { align: 'center', size: 14, w: 800, color: topCol }); rich(c, sgnE > 0 ? '−' : '+', x, bot + 22, { align: 'center', size: 14, w: 800, color: botCol }); if (i % 2 === 0) arrow(c, x, sgnE > 0 ? top + 3 : bot - 3, x, sgnE > 0 ? bot - 3 : top + 3, { color: alpha(C.orange, 0.55), width: 1.4, head: 8 }); }
+    rich(c, `${fix(V, 0)} V`, px1 + 10, top - 5, { size: 12, w: 700, color: topCol }); rich(c, '0 V', px1 + 10, bot + 5, { size: 12, w: 700, color: botCol });
+    // separation marker
+    line(c, [[px0 - 14, top], [px0 - 14, bot]], { color: C.ink2, width: 1.2 }); rich(c, `d = ${fix(d * 1000, 1)} mm`, px0 - 2, cy, { size: 11, w: 700, color: C.ink2, bg: alpha(C.paper2, 0.85) });
+    rich(c, 'drag the lower plate', (px0 + px1) / 2, bot + 40, { align: 'center', size: 10.5, color: C.muted });
+    // drop or electron
+    if (!elec) {
+      const dx = G0.dx, dy = G0.dy, q = n * e, Fe = q * E, Wt = md * G, s2 = 26 / Math.max(Fe, Wt);
+      arrow(c, dx, dy, dx, dy + Wt * s2 + 8, { color: C.green, width: 3, head: 10 }); arrow(c, dx, dy, dx, dy - sgnE * (Fe * s2 + 8), { color: C.violet, width: 3, head: 10 });
+      const gr = c.createRadialGradient(dx - 3, dy - 3, 1, dx, dy, 9); gr.addColorStop(0, '#fff6c9'); gr.addColorStop(1, '#d9a400'); c.beginPath(); c.arc(dx, dy, 9, 0, TAU); c.fillStyle = gr; c.fill();
+      rich(c, `−${n}e`, dx, dy + 1, { align: 'center', size: 9, w: 800, color: '#5a4300' });
+      rich(c, `weight mg = ${num(Wt, 3)} N`, dx + 16, dy + 20, { size: 11, w: 700, color: C.green, bg: alpha(C.paper2, 0.85) });
+      rich(c, `electric force qE = ${num(Fe, 3)} N`, dx + 16, dy - 20, { size: 11, w: 700, color: C.violet, bg: alpha(C.paper2, 0.85) });
+      const st = hoverT > 0.5 ? ['HOVERING: qE = mg', C.green] : vy > 0 ? ['rising: qE > mg', C.violet] : ['falling: qE < mg', C.orange];
+      rich(c, st[0], (px0 + px1) / 2, 16, { align: 'center', size: 13, w: 800, color: st[1] });
+    } else {
+      const f = eT / 1.2, ex = (px0 + px1) / 2, y0 = sgnE > 0 ? bot - 8 : top + 8, y1 = sgnE > 0 ? top + 6 : bot - 6, ey = lerp(y0, y1, f * f);
+      dot(c, ex, ey, 6, C.blue, '#fff'); rich(c, 'e⁻', ex + 10, ey, { size: 11, w: 700, color: C.blue });
+      const a = e * E / 9.11e-31;
+      rich(c, `electron: a = eE/m = ${sci(a, 2)} m s⁻² (≈ ${sci(a / 9.81, 1)} × g)`, (px0 + px1) / 2, 16, { align: 'center', size: 12.5, w: 700, color: C.blue });
+      K.tick('elec');
+    }
+    // comparison panel (desktop)
+    if (!narrow) {
+      const bx = W * 0.71, bw = W * 0.27; let y = H * 0.14;
+      rrect(c, bx, y - 14, bw, H * 0.74, 12); c.fillStyle = alpha(C.ink2, 0.05); c.fill();
+      rich(c, 'Two uniform fields here', bx + 12, y + 4, { size: 12, w: 800, color: C.ink }); y += 30;
+      for (const [a, b, col] of [['electric E = V/d', `${num(E, 3)} V m⁻¹`, C.violet], ['  = F/q', `${num(E, 3)} N C⁻¹`, C.violet], ['gravitational g', '9.81 N kg⁻¹', C.green], ['E acts on', 'charge, either way', C.violet], ['g acts on', 'mass, always down', C.green]]) { rich(c, a, bx + 12, y, { size: 11, color: C.ink2 }); rich(c, b, bx + 12, y + 15, { size: 11.5, w: 700, mono: true, color: col }); y += 38; }
+    }
+    // trace: drop velocity
+    S2.begin(); const pl = new Plot(S2, { xmin: Math.max(0, t - 20), xmax: Math.max(20, t), ymin: -0.3, ymax: 0.3, xlabel: 'time / s', ylabel: '*v* / mm s⁻¹', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.hline(0, { color: C.green }); if (!elec) pl.curve(hist, { color: C.violet, width: 2 });
+    pl.label(Math.max(0, t - 20) + 0.4, 0.22, elec ? 'electron mode' : 'flat on zero = hovering: *qE* = *mg*', { size: 11.5, w: 600, color: C.ink2 });
+    ro.set('E', `${num(E, 3)} V m⁻¹`); ro.set('Vb', `${fix(md * G * d / (n * e), 0)} V`); ro.set('q', elec ? `−${sci(e, 2)} C` : `−${n} × 1.6×10⁻¹⁹ C`);
+  }, [S, S2]);
   const g = Group(P.side, 'Plates');
-  Slider(g, { id: 'pl-V', label: 'Plate pd <i>V</i>', min: 0, max: 5000, step: 10, value: V, unit: 'V', fmt: v => fix(v, 0), oninput: v => V = v });
-  Slider(g, { id: 'pl-d', label: 'Separation <i>d</i>', min: 4, max: 20, step: 1, value: dmm, unit: 'mm', fmt: v => fix(v, 0), oninput: v => dmm = v });
-  Slider(g, { id: 'pl-n', label: 'Charge on drop', min: 1, max: 8, step: 1, value: nq, unit: '× e', fmt: v => fix(v, 0), oninput: v => nq = v });
-  Btns(g).append(el('button', { class: 'btn', type: 'button', onclick: () => { nq = randi(1, 8); m = rand(2, 8) * 1e-15; drop = { y: 0.3, vy: 0 }; } }, 'New oil drop'));
-  const ro = Readout(Group(P.side, 'Forces'), [['E', 'Field <i>E</i> = <i>V</i>/<i>d</i>'], ['F', 'Electric force <i>qE</i>'], ['W', 'Weight <i>mg</i>'], ['Vb', 'pd to balance', 'hl']]);
-  Note(P.side, 'Between parallel plates the field is uniform: the force on the drop is the same wherever it is. Adjust the pd until the drop hangs still — then <i>qV</i>/<i>d</i> = <i>mg</i> gives its charge (Millikan’s idea: charge comes in multiples of <i>e</i>).');
-  EqCard(P.below, 'Uniform field (5.3.3)', [['E = \\frac{V}{d}', 'V m⁻¹ ≡ N C⁻¹'], ['F = qE = \\frac{qV}{d}', ''], ['qE = mg', 'balanced charged drop']]);
-  Card(P.below, 'Similarities & differences with gravity (5.3.4)', list(['Both are inverse-square fields for point sources; field strength is force per unit mass / per unit positive charge.', 'Gravitational forces are always attractive; electric forces can attract or repel.', 'Gravity acts on mass, electric force on charge. Gravity is very much weaker (ratio of electric to gravitational force between two protons ≈ 10³⁶).', 'A uniform electric field exists between charged parallel plates (away from the edges); Earth’s gravitational field is uniform only over small heights.']));
-  Drill(P.below, { title: 'Uniform field drill', gens: [
-    () => { const V2 = randi(50, 5000), d = randi(2, 50); return { q: `Two plates <b>${d} mm</b> apart have a pd of <b>${V2} V</b>. Find the field strength.`, a: V2 / (d / 1000), unit: 'V m⁻¹', steps: ['E = V/d', `= ${V2}/${d}×10⁻³ = ${sci(V2 / (d / 1000), 3)} V m⁻¹`] }; },
-    () => { const V2 = randi(200, 4000), d = randi(5, 20); const F = e * V2 / (d / 1000); return { q: `Find the force on an electron between plates <b>${d} mm</b> apart with a pd of <b>${V2} V</b>.`, a: F, unit: 'N', steps: [`E = ${sci(V2 / (d / 1000), 3)} V m⁻¹`, `F = eE = ${sci(F, 3)} N`] }; },
-    () => { const m2 = +rand(1, 9).toFixed(1), d = randi(5, 15), V2 = randi(200, 2000); const q2 = m2 * 1e-15 * G * (d / 1000) / V2; return { q: `An oil drop of mass <b>${m2} × 10⁻¹⁵ kg</b> is held stationary between plates <b>${d} mm</b> apart with a pd of <b>${V2} V</b>. Find its charge.`, a: q2, unit: 'C', steps: ['qV/d = mg ⇒ q = mgd/V', `= ${m2}×10⁻¹⁵ × 9.81 × ${d}×10⁻³ / ${V2} = ${sci(q2, 3)} C`] }; },
+  Slider(g, { id: 'pl-v', label: 'pd <i>V</i>', min: 0, max: 5000, step: 10, value: V, unit: 'V', fmt: v => fix(v, 0), oninput: v => { V = v; K.show('Euni'); } });
+  const dsl = Slider(g, { id: 'pl-d', label: 'Separation <i>d</i>', min: 4, max: 20, step: 0.5, value: d * 1000, unit: 'mm', fmt: v => fix(v, 1), oninput: v => { d = v / 1000; K.show('Euni'); } });
+  Seg(g, { label: 'Drop charge', options: [[1, '1e'], [2, '2e'], [3, '3e']], value: 1, onchange: v => { n = +v; K.show('balance'); } });
+  Switch(g, { label: 'Reverse the plates', value: false, onchange: v => { flip = v; K.show('dir'); } });
+  Switch(g, { label: 'Electron instead of oil drop', value: false, onchange: v => { elec = v; eT = 0; K.show('tiny'); } });
+  Btns(g).append(el('button', { class: 'btn', type: 'button', onclick: () => { yf = 0.5; vy = 0; } }, 'Re-centre the drop'));
+  const ro = Readout(Group(P.side, 'Readings'), [['E', '<i>E</i> = <i>V</i>/<i>d</i>', 'hl'], ['Vb', 'pd to balance (<i>mgd</i>/<i>q</i>)'], ['q', 'Charge']]);
+  Note(P.side, `Oil drop: radius 1.0 µm, mass ${sci(md, 3)} kg, weight ${sci(md * G, 3)} N.`);
+  K.panel('Tap the plates or the drop');
+  K.tiles('5.3.3–5.3.4 · Uniform fields: the terms');
+  Drill(P.below, { title: 'Uniform field drill', cls: 'wide', gens: [
+    () => { const Vv = randi(2, 50) * 100, dd = randi(2, 40); return { q: `Parallel plates <b>${dd} mm</b> apart have a pd of <b>${Vv} V</b>. Find the field strength.`, a: Vv / (dd / 1000), unit: 'V m⁻¹', steps: [`E = V/d = ${Vv} / ${dd / 1000}`, `= ${num(Vv / (dd / 1000), 3)} V m⁻¹`] }; },
+    () => { const m = +rand(1, 9).toFixed(1), dd = randi(5, 20), nq = randi(1, 4); const Vv = m * 1e-15 * G * dd / 1000 / (nq * e); return { q: `An oil drop of mass <b>${m} × 10⁻¹⁵ kg</b> carrying <b>${nq} electron charge${nq > 1 ? 's' : ''}</b> is held stationary between plates <b>${dd} mm</b> apart. Find the pd.`, a: Vv, unit: 'V', steps: ['qE = mg and E = V/d ⇒ V = mgd/q', `= ${m}×10⁻¹⁵ × 9.81 × ${dd / 1000} / (${nq} × 1.6×10⁻¹⁹) = ${num(Vv, 3)} V`] }; },
+    () => ({ q: 'The pd across two parallel plates is kept constant and the separation is doubled. The field strength…', options: ['halves', 'doubles', 'is unchanged', 'quarters'], correct: 0, why: 'E = V/d.' }),
+    () => ({ q: 'Which unit is equivalent to N C⁻¹?', options: ['V m⁻¹', 'V m', 'J C⁻¹', 'N m C⁻¹'], correct: 0, why: 'E = V/d gives V m⁻¹, which equals N C⁻¹.' }),
+    () => ({ q: 'An electron is between horizontal plates, the top plate positive. Which way does it accelerate?', options: ['Up, towards the positive plate', 'Down, along the field lines', 'It stays still', 'Sideways'], correct: 0, why: 'The field points down (+ to −); a negative charge feels a force opposite to the field.' }),
+    () => ({ q: 'State one difference between electric and gravitational fields.', options: ['Electric forces can attract or repel; gravitational forces only attract', 'Only electric fields obey an inverse-square law', 'Only gravitational fields can be uniform', 'Only electric fields have field lines'], correct: 0, why: 'Both are inverse-square for point sources and both can be uniform.' }),
   ] });
 }
 
@@ -8049,8 +8429,8 @@ topic({
     ['5.3.4', 'compare electric and gravitational fields', 'plates'],
   ],
   labs: [
-    { id: 'coulomb', title: 'Coulomb’s law', hint: 'inverse square', spec: ['5.3.1', '5.3.2'], mount: mountCoulomb },
-    { id: 'plates', title: 'Parallel plates & oil drop', hint: 'E = V/d', spec: ['5.3.3', '5.3.4'], mount: mountPlates },
+    { id: 'coulomb', title: 'Coulomb’s law', hint: 'inverse square', spec: ['5.3.1', '5.3.2'], mount: mountCoulomb, noFill: true },
+    { id: 'plates', title: 'Parallel plates & oil drop', hint: 'E = V/d', spec: ['5.3.3', '5.3.4'], mount: mountPlates, noFill: true },
   ],
   equations: [['F = \\frac{Q_1Q_2}{4\\pi\\varepsilon_0 r^2}', ''], ['E = \\frac{F}{q}', ''], ['E = \\frac{Q}{4\\pi\\varepsilon_0 r^2}', ''], ['E = \\frac{V}{d}', 'uniform']],
   traps: ['Convert µC, nC to C and cm, mm to m before using Coulomb’s law.', 'Square r!', 'E = V/d only for a <b>uniform</b> field.', 'Field direction = direction of force on a <b>positive</b> charge: an electron accelerates the other way.', 'N C⁻¹ and V m⁻¹ are the same unit.'],
@@ -8071,97 +8451,187 @@ topic({
 (() => {
 
 /* ---------- Lab A: charging & discharging ---------- */
+/* circuit symbols */
+const cResistor = (c, x, y, w, h, col, vert) => { c.save(); c.fillStyle = Theme.c.paper2; c.strokeStyle = col; c.lineWidth = 2; if (vert) { c.fillRect(x - h / 2, y - w / 2, h, w); c.strokeRect(x - h / 2, y - w / 2, h, w); } else { c.fillRect(x - w / 2, y - h / 2, w, h); c.strokeRect(x - w / 2, y - h / 2, w, h); } c.restore(); };
+const cCap = (c, x, y, gap, len, col, vert, qf = 0) => {
+  const C = Theme.c; c.save(); c.lineWidth = 3.4; c.strokeStyle = col;
+  if (vert) { c.fillStyle = C.paper2; c.fillRect(x - len / 2 - 2, y - gap / 2, len + 4, gap); c.beginPath(); c.moveTo(x - len / 2, y - gap / 2); c.lineTo(x + len / 2, y - gap / 2); c.moveTo(x - len / 2, y + gap / 2); c.lineTo(x + len / 2, y + gap / 2); c.stroke(); }
+  else { c.fillStyle = C.paper2; c.fillRect(x - gap / 2, y - len / 2 - 2, gap, len + 4); c.beginPath(); c.moveTo(x - gap / 2, y - len / 2); c.lineTo(x - gap / 2, y + len / 2); c.moveTo(x + gap / 2, y - len / 2); c.lineTo(x + gap / 2, y + len / 2); c.stroke(); }
+  const n = Math.round(qf * 5); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * len / 6; if (vert) { rich(c, '+', x + o, y - gap / 2 - 8, { align: 'center', size: 10, w: 800, color: C.red }); rich(c, '−', x + o, y + gap / 2 + 9, { align: 'center', size: 10, w: 800, color: C.blue }); } else { rich(c, '+', x - gap / 2 - 8, y + o, { align: 'center', size: 10, w: 800, color: C.red }); rich(c, '−', x + gap / 2 + 8, y + o, { align: 'center', size: 10, w: 800, color: C.blue }); } }
+  c.restore();
+};
+const RCTERMS = {
+  cap: ['Capacitance', 'C = Q/V: the <b>charge stored per unit pd</b>. Unit the <b>farad</b>: 1 F = 1 C V⁻¹. Equal and opposite charges ±Q sit on the two plates.'],
+  exp: ['Exponential discharge', 'Q = Q₀e<sup>−t/RC</sup>. V = Q/C and I = V/R fall in exactly the same way: the same <b>fraction</b> is lost in each equal time interval.'],
+  tau: ['Time constant τ = RC', 'The time for Q (or V, or I) to fall to <b>1/e ≈ 37%</b> of its starting value on discharge. Bigger R or bigger C: slower.'],
+  charging: ['Charging', 'V = V₀(1 − e<sup>−t/RC</sup>): rises quickly at first, then levels off at the supply pd. After one τ it has reached <b>63%</b>. The current falls exponentially as it charges.'],
+  lnv: ['ln V against t', 'Taking logs: ln V = ln V₀ − t/RC. A <b>straight line</b> with gradient <b>−1/RC</b> and intercept ln V₀. This is how the experiment finds RC.'],
+  expt: ['5.4.5 · Measuring RC', 'Charge C, then discharge through R. Record V with a voltmeter (or data logger) at regular intervals with a stopwatch. Plot ln V against t; τ = −1/gradient. Check: t½ = RC ln 2 ≈ 0.69RC.'],
+};
+const RCMISSIONS = [
+  ['full', 'Charge the capacitor <b>fully</b>: Q = CV', 'cap'],
+  ['q10', 'Store exactly <b>10 mC</b> of charge', 'cap'],
+  ['mark37', 'Discharge and press <b>Mark</b> when V hits 37%', 'tau'],
+  ['mark63', 'Charge from empty and <b>Mark</b> when V reaches 63%', 'charging'],
+  ['slow', 'Double R: the discharge takes <b>twice as long</b>', 'exp'],
+  ['ln', 'Switch to the <b>ln V</b> graph: a straight line', 'lnv'],
+];
 function mountRC(P, L) {
-  const S1 = L.stage(P.stageBox, { aspect: 2.5, minH: 220, maxH: 300, mobileAspect: 1.3 });
-  const S2 = L.stage(P.stageBox, { aspect: 2.2, minH: 260, maxH: 380, plain: true });
-  let E = 10, R = 100e3, Cf = 100e-6, sw = 'charge', Vc = 0, t = 0, hist = [], view = 'V', rows = [], rec = false, recT = 0;
+  const S = L.stage(P.stageBox, { aspect: 2.05, minH: 290, maxH: 420, mobileAspect: 1.05 });
+  const S2 = L.stage(P.stageBox, { aspect: 3.4, minH: 150, maxH: 210, plain: true });
+  let R = 47e3, Cf = 470e-6, V0 = 12, Vc = 0, mode = 'idle', t = 0, hist = [], logv = false, ph = 0, marks = [], tauRef = null, startV = 0;
+  const K = A2Kit(P, { key: 'a2-rc', terms: RCTERMS, missions: RCMISSIONS, first: 'cap' });
   const tau = () => R * Cf;
+  const rate = () => tau() / 3; // play one time constant in ~3 s
+  let G0 = null;
+  function go(m) { mode = m; t = 0; hist = []; marks = []; startV = Vc; if (m === 'dis') { tauRef = tau(); } K.show(m === 'dis' ? 'exp' : 'charging'); }
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (hyp(x - g.sw[0], y - g.sw[1]) < 30) return 'sw'; if (hyp(x - g.cap[0], y - g.cap[1]) < 34) return 'cap'; if (hyp(x - g.res[0], y - g.res[1]) < 34) return 'res'; if (hyp(x - g.vm[0], y - g.vm[1]) < 26) return 'vm'; return null; },
+    down: k2 => { if (k2 === 'sw') go(mode === 'charge' ? 'dis' : 'charge'); else if (k2 === 'cap') K.show('cap'); else if (k2 === 'res') K.show('tau'); else K.show('expt'); },
+  });
   L.loop(dt => {
-    const n = 20, h = dt / n; for (let i = 0; i < n; i++) { const I = sw === 'charge' ? (E - Vc) / R : sw === 'discharge' ? -Vc / R : 0; Vc += I * h / Cf; } t += dt;
-    if (sw !== 'open') { hist.push([t, Vc, sw === 'charge' ? (E - Vc) / R : -Vc / R]); if (hist.length > 3000) hist.shift(); }
-    if (rec && sw === 'discharge') { recT += dt; if (rows.length === 0 || recT - rows[rows.length - 1].t >= tau() / 3) rows.push({ t: recT, V: Vc * (1 + gauss() * 0.004) }); if (rows.length > 14) rec = false; }
-    const I = sw === 'charge' ? (E - Vc) / R : sw === 'discharge' ? -Vc / R : 0;
-    const c = S1.begin(), C = Theme.c, W = S1.w, H = S1.h, x0 = W * 0.08, xm = W * 0.42, x1 = W * 0.72, y0 = H * 0.2, y1 = H * 0.82;
-    comp(c, 'battery', x0, y1, x0, y0, { label: `${E} V`, side: 1 });
-    comp(c, 'wire', x0, y0, xm - 30, y0);
-    // two-way switch
-    dot(c, xm, y0, 4, C.ink); dot(c, xm - 30, y0, 3, C.ink); dot(c, xm + 30, y0, 3, C.ink);
-    c.strokeStyle = C.ink; c.lineWidth = 2.4; c.beginPath(); c.moveTo(xm, y0); if (sw === 'charge') c.lineTo(xm - 28, y0 - 1); else if (sw === 'discharge') c.lineTo(xm + 28, y0 - 1); else c.lineTo(xm, y0 - 26); c.stroke();
-    comp(c, 'wire', xm, y0, xm, (y0 + y1) / 2 - 30); comp(c, 'capacitor', xm, (y0 + y1) / 2 - 30, xm, (y0 + y1) / 2 + 30, { label: `${fix(Cf * 1e6, 0)} µF`, side: -1 }); comp(c, 'resistor', xm, (y0 + y1) / 2 + 30, xm, y1, { label: `${num(R / 1000, 3)} kΩ`, side: -1 });
-    comp(c, 'wire', xm, y1, x0, y1); comp(c, 'wire', xm + 30, y0, x1, y0); comp(c, 'wire', x1, y0, x1, y1); comp(c, 'wire', x1, y1, xm, y1);
-    rich(c, 'discharge path', x1 - 6, y1 - 12, { align: 'right', size: 11, color: C.muted });
-    // charge on plates
-    const q = Vc / E, cy = (y0 + y1) / 2 - 30;
-    for (let k2 = 0; k2 < Math.round(q * 6); k2++) { rich(c, '+', xm - 20 + k2 * 7, cy + 26 - 36, { size: 10, color: C.red, w: 700 }); rich(c, '−', xm - 20 + k2 * 7, cy + 34 + 4, { size: 10, color: C.blue, w: 700 }); }
-    meter(c, W * 0.86, H * 0.3, `V꜀ = ${fix(Vc, 2)} V`, { color: C.violet }); meter(c, W * 0.86, H * 0.55, `I = ${fix(I * 1e6, 1)} µA`, { color: C.blue }); meter(c, W * 0.86, H * 0.8, `Q = ${fix(Cf * Vc * 1e6, 0)} µC`, { color: C.red });
-    // graph
-    S2.begin();
-    if (view === 'ln') {
-      const pl = new Plot(S2, { xlabel: 'time *t* / s', ylabel: 'ln(*V* / V)', xmin: 0, xmax: Math.max(5 * tau(), 1), ymin: -3, ymax: Math.log(E) + 0.3 });
-      pl.axes(); pl.cross(rows.map(r => [r.t, Math.log(r.V)]), { color: C.red, s: 5, width: 2 });
-      if (rows.length >= 2) { const n2 = rows.length, xs = rows.map(r => r.t), ys = rows.map(r => Math.log(r.V)), mx = xs.reduce((a, b) => a + b) / n2, my = ys.reduce((a, b) => a + b) / n2; let sxy = 0, sxx = 0; xs.forEach((x, i) => { sxy += (x - mx) * (ys[i] - my); sxx += (x - mx) ** 2; }); const m = sxy / sxx, b = my - m * mx; pl.curve(x => m * x + b, { color: C.green, width: 1.8 }); pl.label(0.1 * pl.xmax, pl.ymin + 0.4, `gradient = −1/*RC* ⇒ *RC* = ${fix(-1 / m, 2)} s`, { size: 12.5, w: 700, color: C.green }); }
-      else rich(S2.ctx, 'Charge fully, then press “Discharge & record” to log readings', pl.x0 + pl.pw / 2, pl.y0 + pl.ph / 2, { align: 'center', size: 13, color: C.muted });
-    } else {
-      const t0 = Math.max(0, t - Math.max(6 * tau(), 3)), pl = new Plot(S2, { xlabel: 'time *t* / s', ylabel: view === 'V' ? 'capacitor pd *V* / V' : 'current *I* / µA', xmin: t0, xmax: t0 + Math.max(6 * tau(), 3), ymin: view === 'V' ? 0 : -E / R * 1e6 * 1.1, ymax: view === 'V' ? E * 1.1 : E / R * 1e6 * 1.1 });
-      pl.axes(); pl.curve(hist.filter(q2 => q2[0] >= t0).map(q2 => [q2[0], view === 'V' ? q2[1] : q2[2] * 1e6]), { color: view === 'V' ? C.violet : C.blue, width: 2.4 });
-      if (view === 'V') { pl.hline(E * 0.63, { color: alpha(C.green, .6) }); pl.label(t0 + 0.02 * pl.xmax, E * 0.63, '63%', { dy: -9, size: 11, color: C.green }); pl.hline(E * 0.37, { color: alpha(C.red, .6) }); pl.label(t0 + 0.02 * pl.xmax, E * 0.37, '37%', { dy: 12, size: 11, color: C.red }); }
+    const T0 = tau(), sdt = dt * rate();
+    if (mode === 'charge') { Vc = V0 - (V0 - Vc) * Math.exp(-sdt / T0); t += sdt; }
+    else if (mode === 'dis') { Vc = Vc * Math.exp(-sdt / T0); t += sdt; }
+    if (mode !== 'idle' && t < T0 * 6 && (!hist.length || t - hist[hist.length - 1][0] > T0 / 60)) hist.push([t, Vc]);
+    const I = mode === 'charge' ? (V0 - Vc) / R : mode === 'dis' ? Vc / R : 0, Q = Cf * Vc;
+    ph += dt * clamp(I / (V0 / R), 0, 1) * 3;
+    if (Vc > V0 * 0.995) K.tick('full');
+    if (Math.abs(Q - 10e-3) < 0.2e-3 && mode !== 'idle') K.tick('q10');
+    // draw circuit: C and R in one loop; the two-way switch puts the battery in the loop (charge) or a plain wire (discharge)
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const L0 = W * 0.08, R0 = narrow ? W * 0.74 : W * 0.6, T1 = H * 0.18, B1 = H * 0.8, Li = L0 + (R0 - L0) * 0.2, Pv = L0 + (R0 - L0) * 0.36, mid = (T1 + B1) / 2;
+    const wire = alpha(C.ink2, 0.85), cur = C.orange;
+    const sw = [Pv, T1], cap = [R0, mid], res = [(Pv + R0) / 2, B1], vm = [R0 + (narrow ? 40 : 56), mid];
+    G0 = { sw, cap, res, vm };
+    line(c, [[L0, mid - 8], [L0, T1 + 8]], { color: wire, width: 2 }); line(c, [[L0, mid + 8], [L0, B1], [R0, B1], [R0, mid + 7]], { color: wire, width: 2 });
+    line(c, [[Li, T1 + 8], [Li, B1]], { color: wire, width: 2 }); line(c, [[Pv, T1], [R0, T1], [R0, mid - 7]], { color: wire, width: 2 });
+    c.strokeStyle = C.ink; c.lineWidth = 3; c.beginPath(); c.moveTo(L0 - 14, mid - 5); c.lineTo(L0 + 14, mid - 5); c.stroke(); c.lineWidth = 6; c.beginPath(); c.moveTo(L0 - 7, mid + 5); c.lineTo(L0 + 7, mid + 5); c.stroke();
+    rich(c, `${V0} V`, L0 - 10, mid - 22, { size: 12, w: 700, color: C.ink });
+    dot(c, L0, T1 + 8, 3.5, C.ink); dot(c, Li, T1 + 8, 3.5, C.ink); dot(c, Pv, T1, 4, C.ink);
+    const toB = mode !== 'dis'; line(c, [[Pv, T1], toB ? [L0 + 3, T1 + 7] : [Li + 3, T1 + 7]], { color: C.ink, width: 3 });
+    rich(c, mode === 'charge' ? 'CHARGE' : mode === 'dis' ? 'DISCHARGE' : 'switch', Pv + 8, T1 - 16, { size: 11.5, w: 800, color: C.orange, bg: alpha(C.paper2, 0.9) });
+    rich(c, 'tap the switch', Pv + 8, T1 + 18, { size: 10, color: C.muted });
+    cResistor(c, res[0], B1, 56, 18, C.ink, false); rich(c, `R = ${fix(R / 1e3, 0)} kΩ`, res[0], B1 + 24, { align: 'center', size: 12, w: 700, color: C.ink });
+    cCap(c, R0, mid, 14, 46, C.ink, true, Vc / V0);
+    rich(c, `C = ${fix(Cf * 1e6, 0)} µF`, R0 - 30, mid, { align: 'right', size: 12, w: 700, color: C.ink });
+    line(c, [[R0, mid - 30], [vm[0], mid - 30], [vm[0], vm[1] - 16]], { color: alpha(C.ink2, 0.5), width: 1.4 }); line(c, [[R0, mid + 30], [vm[0], mid + 30], [vm[0], vm[1] + 16]], { color: alpha(C.ink2, 0.5), width: 1.4 });
+    c.beginPath(); c.arc(vm[0], vm[1], 16, 0, TAU); c.fillStyle = C.paper2; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke(); rich(c, 'V', vm[0], vm[1] + 1, { align: 'center', size: 13, w: 800, color: C.ink });
+    rich(c, `${fix(Vc, 2)} V`, vm[0], vm[1] + 48, { align: 'center', size: 13, w: 800, mono: true, color: C.violet });
+    if (mode === 'charge' && I > 1e-9) flowDots(c, [[L0, mid - 8], [L0, T1 + 8], [Pv, T1], [R0, T1], [R0, mid - 7]], ph, 7, cur, 2.6), flowDots(c, [[R0, mid + 7], [R0, B1], [L0, B1], [L0, mid + 8]], ph, 8, cur, 2.6);
+    if (mode === 'dis' && I > 1e-9) flowDots(c, [[R0, mid - 7], [R0, T1], [Pv, T1], [Li, T1 + 8], [Li, B1], [R0, B1], [R0, mid + 7]], ph, 12, cur, 2.6);
+    rich(c, `I = ${num(I * 1e3, 3)} mA`, (L0 + R0) / 2, H - 10, { align: 'center', size: 12, w: 700, mono: true, color: cur });
+    // right panel: Q, τ
+    if (!narrow) {
+      const bx = W * 0.72; let y = H * 0.2;
+      for (const [a, b, col] of [['charge Q = CV', `${num(Q * 1e3, 3)} mC`, C.ink], ['time constant τ = RC', `${num(T0, 3)} s`, C.violet], ['time since switching', `${fix(t, 1)} s = ${fix(t / T0, 2)} τ`, C.ink2], ['V as % of start', mode === 'dis' && startV > 0 ? `${fix(Vc / startV * 100, 0)}%` : mode === 'charge' ? `${fix(Vc / V0 * 100, 0)}% of ${V0} V` : '—', C.green]]) { rich(c, a, bx, y, { size: 11, color: C.muted }); rich(c, b, bx, y + 16, { size: 14, w: 800, mono: true, color: col }); y += 46; }
     }
-    ro.set('tau', `${fix(tau(), 2)} s`); ro.set('V', `${fix(Vc, 3)} V`); ro.set('Q', `${sci(Cf * Vc, 3)} C`); ro.set('W', `${sci(0.5 * Cf * Vc * Vc, 3)} J`); ro.set('half', `${fix(tau() * Math.LN2, 2)} s`);
-  }, [S1, S2]);
+    // trace
+    S2.begin();
+    const pl = logv ? new Plot(S2, { xmin: 0, xmax: T0 * 5, ymin: Math.log(0.05), ymax: Math.log(13), xlabel: '*t* / s', ylabel: 'ln(*V* / V)', pad: { l: 52, r: 14, t: 10, b: 36 } }) : new Plot(S2, { xmin: 0, xmax: T0 * 5, ymin: 0, ymax: 13, xlabel: '*t* / s', ylabel: '*V* / V', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes();
+    const hp = logv ? hist.filter(p => p[1] > 0.05).map(p => [p[0], Math.log(p[1])]) : hist;
+    pl.curve(hp, { color: C.violet, width: 2.4 });
+    if (mode !== 'idle') { pl.vline(T0, { color: C.green }); pl.label(T0, logv ? Math.log(12) : 12.2, ` τ = RC = ${num(T0, 3)} s`, { size: 11, w: 700, color: C.green }); }
+    if (!logv && mode === 'dis') pl.hline(startV * Math.exp(-1), { color: C.green });
+    if (!logv && mode === 'charge') pl.hline(startV + (V0 - startV) * (1 - Math.exp(-1)), { color: C.green });
+    for (const m of marks) pl.dots([[m[0], logv ? Math.log(m[1]) : m[1]]], { r: 5, color: C.red });
+    if (logv && mode === 'dis') pl.label(T0 * 2.4, Math.log(6), `gradient = −1/RC = ${num(-1 / T0, 3)} s⁻¹`, { size: 11.5, w: 700, color: C.ink2 });
+    ro.set('Q', `${num(Q * 1e3, 3)} mC`); ro.set('V', `${fix(Vc, 2)} V`); ro.set('I', `${num(I * 1e3, 3)} mA`); ro.set('tau', `${num(T0, 3)} s`);
+  }, [S, S2]);
   const g = Group(P.side, 'Circuit');
-  Slider(g, { id: 'rc-R', label: 'Resistance <i>R</i>', min: 10, max: 500, step: 10, value: R / 1000, unit: 'kΩ', fmt: v => fix(v, 0), oninput: v => R = v * 1000 });
-  Slider(g, { id: 'rc-C', label: 'Capacitance <i>C</i>', min: 10, max: 470, step: 10, value: Cf * 1e6, unit: 'µF', fmt: v => fix(v, 0), oninput: v => Cf = v * 1e-6 });
-  Slider(g, { id: 'rc-E', label: 'Supply emf', min: 2, max: 12, step: 0.5, value: E, unit: 'V', fmt: v => fix(v, 1), oninput: v => E = v });
-  const b = Btns(g); Btn(b, 'Charge', () => sw = 'charge', 'pri'); Btn(b, 'Discharge', () => sw = 'discharge'); Btn(b, 'Discharge & record', () => { sw = 'discharge'; rows = []; rec = true; recT = 0; view = 'ln'; vs.set('ln'); }); Btn(b, 'Open', () => sw = 'open');
-  const vs = Seg(g, { label: 'Graph', options: [['V', 'V against t'], ['I', 'I against t'], ['ln', 'ln V against t']], value: view, onchange: v => view = v });
-  const ro = Readout(Group(P.side, 'Capacitor'), [['tau', 'Time constant <i>RC</i>', 'hl'], ['half', 'Half-life 0.69<i>RC</i>'], ['V', 'pd'], ['Q', 'Charge <i>Q</i> = <i>CV</i>'], ['W', 'Energy ½<i>CV</i>²']]);
-  Note(P.side, 'After one time constant <i>RC</i> a discharging capacitor has 37% of its charge left; a charging one has reached 63%. Bigger <i>R</i> or <i>C</i> ⇒ slower.');
-  EqCard(P.below, 'Capacitance & time constant (5.4.1, 5.4.4)', [['C = \\frac{Q}{V}', 'farad = C V⁻¹'], ['Q = Q_0 e^{-t/RC}', 'discharge (same form for V and I)'], ['V = V_0(1 - e^{-t/RC})', 'charging'], ['\\ln V = \\ln V_0 - \\frac{t}{RC}', 'straight line, gradient −1/RC'], ['\\tau = RC', 'seconds']]);
-  Card(P.below, 'Measuring RC (5.4.5)', list(['Charge the capacitor, then discharge it through a known resistor while a voltmeter (or data logger) records V against t.', 'Plot ln V against t: a straight line of gradient −1/RC.', 'Alternatively find the time for V to fall to 37% of V₀ (one time constant) or to half (0.69 RC).', 'Use a data logger for small RC; use a stopwatch with large R and C.']));
-  Drill(P.below, { title: 'RC drill', gens: [
-    () => { const R2 = randi(10, 470), C2 = randi(10, 1000); return { q: `Find the time constant of a <b>${R2} kΩ</b> resistor and a <b>${C2} µF</b> capacitor.`, a: R2 * 1e3 * C2 * 1e-6, unit: 's', steps: ['τ = RC', `= ${R2}×10³ × ${C2}×10⁻⁶ = ${fix(R2 * 1e3 * C2 * 1e-6, 3)} s`] }; },
-    () => { const V0 = randi(5, 20), tau2 = +rand(1, 20).toFixed(1), tt = +rand(0.5, 30).toFixed(1); return { q: `A capacitor charged to <b>${V0} V</b> discharges with time constant <b>${tau2} s</b>. Find the pd after <b>${tt} s</b>.`, a: V0 * Math.exp(-tt / tau2), unit: 'V', steps: ['V = V₀e^(−t/RC)', `= ${V0} × e^(−${tt}/${tau2}) = ${fix(V0 * Math.exp(-tt / tau2), 3)} V`] }; },
-    () => { const V0 = randi(6, 12), Vt = +rand(1, V0 - 1).toFixed(1), tau2 = +rand(2, 20).toFixed(1); return { q: `How long does it take a capacitor (RC = <b>${tau2} s</b>) to discharge from <b>${V0} V</b> to <b>${Vt} V</b>?`, a: tau2 * Math.log(V0 / Vt), unit: 's', steps: ['t = RC ln(V₀/V)', `= ${tau2} × ln(${V0}/${Vt}) = ${fix(tau2 * Math.log(V0 / Vt), 3)} s`] }; },
+  const b0 = Btns(g); Btn(b0, 'Charge', () => go('charge'), 'pri'); Btn(b0, 'Discharge', () => go('dis')); Btn(b0, 'Mark', () => {
+    if (mode === 'idle') return; marks.push([t, Vc]);
+    if (mode === 'dis' && startV > 1 && Math.abs(Vc / startV - Math.exp(-1)) < 0.04) K.tick('mark37');
+    if (mode === 'charge' && startV < 0.5 && Math.abs(Vc / V0 - (1 - Math.exp(-1))) < 0.04) K.tick('mark63');
+  });
+  Slider(g, { id: 'rc-r', label: 'Resistance <i>R</i>', min: 10, max: 100, step: 1, value: R / 1e3, unit: 'kΩ', fmt: v => fix(v, 0), oninput: v => { R = v * 1e3; K.show('tau'); if (mode === 'dis' && tauRef && Math.abs(tau() / tauRef - 2) < 0.04) K.tick('slow'); } });
+  Slider(g, { id: 'rc-c', label: 'Capacitance <i>C</i>', min: 100, max: 2200, step: 10, value: Cf * 1e6, unit: 'µF', fmt: v => fix(v, 0), oninput: v => { Cf = v * 1e-6; K.show('cap'); } });
+  Switch(g, { label: 'Plot ln V', value: false, onchange: v => { logv = v; K.show('lnv'); if (v) K.tick('ln'); } });
+  const ro = Readout(Group(P.side, 'Capacitor'), [['V', 'pd across C'], ['Q', 'Charge <i>Q</i> = <i>CV</i>', 'hl'], ['I', 'Current'], ['tau', 'τ = <i>RC</i>']]);
+  K.panel('Tap the switch, capacitor, resistor or meter');
+  K.tiles('5.4.1, 5.4.4, 5.4.5 · Charge, discharge and the time constant', `<div class="eqs" style="margin-top:10px">${[['C = \\frac{Q}{V}', 'farad = C V⁻¹'], ['Q = Q_0e^{-t/RC}', 'discharge'], ['\\tau = RC', '37% left'], ['\\ln V = \\ln V_0 - \\frac{t}{RC}', 'straight line']].map(([a, b]) => `<div class="eqrow"><span>${T(a)}</span><small>${b}</small></div>`).join('')}</div>`);
+  Drill(P.below, { title: 'RC drill', cls: 'wide', gens: [
+    () => { const Rk = randi(10, 100), Cu = randi(1, 50) * 10; return { q: `Find the time constant of a <b>${Cu} µF</b> capacitor discharging through <b>${Rk} kΩ</b>.`, a: Rk * 1e3 * Cu * 1e-6, unit: 's', steps: [`τ = RC = ${Rk}×10³ × ${Cu}×10⁻⁶ = ${num(Rk * Cu * 1e-3, 3)} s`] }; },
+    () => { const V = randi(6, 12), tt = randi(5, 40), Rk = randi(10, 100), Cu = randi(100, 1000); const tauv = Rk * Cu * 1e-3, Vt = V * Math.exp(-tt / tauv); return { q: `A <b>${Cu} µF</b> capacitor charged to <b>${V} V</b> discharges through <b>${Rk} kΩ</b>. Find the pd after <b>${tt} s</b>.`, a: Vt, unit: 'V', steps: [`RC = ${num(tauv, 3)} s`, `V = V₀e^(−t/RC) = ${V} × e^(−${tt}/${num(tauv, 3)}) = ${num(Vt, 3)} V`] }; },
+    () => { const Cu = randi(10, 4700), V = randi(3, 24); return { q: `How much charge is stored on a <b>${Cu} µF</b> capacitor at <b>${V} V</b>?`, a: Cu * 1e-6 * V, unit: 'C', steps: [`Q = CV = ${Cu}×10⁻⁶ × ${V} = ${sci(Cu * 1e-6 * V, 3)} C`] }; },
+    () => ({ q: 'A graph of ln V against t for a discharging capacitor has a gradient of −0.025 s⁻¹. What is RC?', options: ['40 s', '0.025 s', '−40 s', '25 s'], correct: 0, why: 'gradient = −1/RC ⇒ RC = 1/0.025 = 40 s.' }),
+    () => ({ q: 'After one time constant of discharge, the charge remaining is about…', options: ['37% of the original', '63% of the original', '50% of the original', 'zero'], correct: 0, why: 'e⁻¹ = 0.37. (63% is what a charging capacitor reaches.)' }),
+    () => ({ q: 'Define the farad.', options: ['The capacitance of a capacitor that stores 1 C per volt of pd', 'The charge stored at 1 V', 'The energy stored per coulomb', '1 coulomb per second'], correct: 0, why: 'C = Q/V: 1 F = 1 C V⁻¹.' }),
   ] });
 }
 
-/* ---------- Lab B: energy stored & combinations ---------- */
+const STERMS = {
+  energy: ['Energy stored', 'W = ½QV = ½CV² = Q²/2C. It is the <b>area under the Q–V graph</b> (a triangle), because each extra bit of charge is pushed on against a rising pd.'],
+  v2: ['W ∝ V²', 'For a fixed capacitor W = ½CV²: <b>double the pd, four times the energy</b>.'],
+  parallel: ['Capacitors in parallel', 'Same pd across each; the charges add: <b>C = C₁ + C₂ + C₃</b>. The total is bigger than the biggest.'],
+  series: ['Capacitors in series', 'Same charge on each; the pds add: <b>1/C = 1/C₁ + 1/C₂ + 1/C₃</b>. The total is smaller than the smallest.'],
+  flash: ['Flash photography', 'A battery charges the capacitor slowly through a large resistance. It then <b>discharges very quickly</b> through the low-resistance flash tube: the same energy in a tiny time is a <b>huge power</b>.'],
+};
+const SMISSIONS = [
+  ['area', 'Charge to <b>6 V</b> and read the energy as the area', 'energy'],
+  ['four', '<b>Double</b> the pd: the area becomes 4×', 'v2'],
+  ['par', 'Put all three in <b>parallel</b>: C adds up', 'parallel'],
+  ['ser', 'Put all three in <b>series</b>: C is less than the smallest', 'series'],
+  ['flash', 'Fire the <b>camera flash</b>', 'flash'],
+  ['kw', 'Get a flash peak power over <b>1 kW</b>', 'flash'],
+];
 function mountStore(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 2, minH: 300, maxH: 440, mobileAspect: 1.1 });
-  let C1 = 100, C2 = 220, C3 = 470, topo = 'parallel', V = 9;
-  L.loop(() => {
-    const c = S.begin(), Cc = Theme.c, W = S.w, H = S.h, wide = W > 620;
-    let Ct; if (topo === 'series') Ct = 1 / (1 / C1 + 1 / C2 + 1 / C3); else if (topo === 'parallel') Ct = C1 + C2 + C3; else Ct = C1 + 1 / (1 / C2 + 1 / C3);
-    const Q = Ct * 1e-6 * V, Wd = 0.5 * Q * V;
-    // Q–V graph with area
-    const pl = new Plot(S, { rect: wide ? { x: W * 0.5, y: 0, w: W * 0.5, h: H } : { x: 0, y: H * 0.45, w: W, h: H * 0.55 }, xlabel: 'pd *V* / V', ylabel: 'charge *Q* / mC', xmin: 0, xmax: 12, ymin: 0, ymax: Math.max(1, (C1 + C2 + C3) * 12 / 1000) * 1.05 });
-    pl.axes(); pl.area([[0, 0], [V, Q * 1000]], alpha(Cc.orange, .3)); pl.curve(x => Ct * x / 1000, { color: Cc.violet, width: 2.4 });
-    pl.dots([[V, Q * 1000]], { color: Cc.red, r: 6, stroke: Cc.paper2 }); pl.label(V * 0.55, Q * 1000 * 0.25, `area = ½*QV* = ${sci(Wd, 3)} J`, { align: 'center', size: 12, w: 700, color: Cc.orange, bg: alpha(Cc.paper2, .8) });
-    pl.label(0.3, pl.ymax * 0.92, `gradient = *C* = ${fix(Ct, 1)} µF`, { size: 12, w: 600, color: Cc.violet });
-    // circuit sketch
-    const bx = wide ? 20 : 10, bw = wide ? W * 0.45 : W - 20, by = 20, bh = wide ? H - 40 : H * 0.4, x0 = bx + 20, x1 = bx + bw - 20, y0 = by + 20, y1 = by + bh - 10;
-    comp(c, 'battery', x0, y1, x0, y0, { label: `${V} V`, side: 1, size: 28 });
-    const cap = (xa, ya, xb, yb, val) => comp(c, 'capacitor', xa, ya, xb, yb, { label: `${val} µF`, size: 26 });
-    if (topo === 'series') { const s = (x1 - x0) / 3; cap(x0, y0, x0 + s, y0, C1); cap(x0 + s, y0, x0 + 2 * s, y0, C2); cap(x0 + 2 * s, y0, x1, y0, C3); comp(c, 'wire', x1, y0, x1, y1); }
-    else if (topo === 'parallel') { const xa = x0 + (x1 - x0) * 0.3, xb = x1; comp(c, 'wire', x0, y0, xb, y0); const ys = [y0 + (y1 - y0) * 0.25, y0 + (y1 - y0) * 0.5, y0 + (y1 - y0) * 0.75]; comp(c, 'wire', xa, y0, xa, ys[2]); comp(c, 'wire', xb, y0, xb, y1); [C1, C2, C3].forEach((v2, i) => cap(xa, ys[i], xb, ys[i], v2)); }
-    else { const xa = x0 + (x1 - x0) * 0.25, xm = (xa + x1) / 2, yb = (y0 + y1) / 2; comp(c, 'wire', x0, y0, xa, y0); cap(xa, y0, xm, y0, C2); cap(xm, y0, x1, y0, C3); comp(c, 'wire', xa, y0, xa, yb); cap(xa, yb, x1, yb, C1); comp(c, 'wire', x1, y0, x1, y1); }
-    comp(c, 'wire', x1, y1, x0, y1);
-    ro.set('Ct', `${fix(Ct, 2)} µF`); ro.set('Q', `${sci(Q, 3)} C`); ro.set('W', `${sci(Wd, 3)} J`);
-  }, [S]);
-  const g = Group(P.side, 'Capacitors');
-  Seg(g, { options: [['series', 'Series'], ['parallel', 'Parallel'], ['mix', 'C₁ parallel to (C₂, C₃ in series)']], value: topo, wrap: true, onchange: v => topo = v });
-  Slider(g, { id: 'cs-1', label: '<i>C</i>₁', min: 10, max: 1000, step: 10, value: C1, unit: 'µF', fmt: v => fix(v, 0), oninput: v => C1 = v });
-  Slider(g, { id: 'cs-2', label: '<i>C</i>₂', min: 10, max: 1000, step: 10, value: C2, unit: 'µF', fmt: v => fix(v, 0), oninput: v => C2 = v });
-  Slider(g, { id: 'cs-3', label: '<i>C</i>₃', min: 10, max: 1000, step: 10, value: C3, unit: 'µF', fmt: v => fix(v, 0), oninput: v => C3 = v });
-  Slider(g, { id: 'cs-V', label: 'Supply pd', min: 1, max: 12, step: 0.5, value: V, unit: 'V', fmt: v => fix(v, 1), oninput: v => V = v });
-  const ro = Readout(Group(P.side, 'Combination'), [['Ct', 'Total capacitance', 'hl'], ['Q', 'Charge from supply'], ['W', 'Energy stored']]);
-  Note(P.side, 'Capacitors combine the <b>opposite</b> way to resistors: parallel capacitances add; in series the reciprocals add.');
-  EqCard(P.below, 'Energy & combinations (5.4.2–5.4.3)', [['W = \\frac{1}{2}QV = \\frac{1}{2}CV^2 = \\frac{Q^2}{2C}', 'area under Q–V'], ['C_T = C_1 + C_2 + C_3', 'parallel'], ['\\frac{1}{C_T} = \\frac{1}{C_1} + \\frac{1}{C_2} + \\frac{1}{C_3}', 'series']]);
-  Card(P.below, 'Uses of capacitors (5.4.6)', list(['Camera flash: a capacitor charges slowly from the battery, then discharges quickly through the flash tube, delivering high power.', 'Back-up power for memory and clocks; smoothing the output of rectifiers.', 'Defibrillators: a large stored energy delivered in a short pulse.', 'Timing circuits: the time constant sets the delay (e.g. windscreen wipers, flashing lights).']));
-  Drill(P.below, { title: 'Capacitor drill', gens: [
-    () => { const C2_ = randi(10, 4700), V2 = randi(3, 30); return { q: `Find the energy stored in a <b>${C2_} µF</b> capacitor charged to <b>${V2} V</b>.`, a: 0.5 * C2_ * 1e-6 * V2 * V2, unit: 'J', steps: ['W = ½CV²', `= ½ × ${C2_}×10⁻⁶ × ${V2}² = ${sci(0.5 * C2_ * 1e-6 * V2 * V2, 3)} J`] }; },
-    () => { const a = randi(10, 470), b2 = randi(10, 470); return { q: `Find the total capacitance of <b>${a} µF</b> and <b>${b2} µF</b> in series.`, a: a * b2 / (a + b2), unit: 'µF', steps: ['1/C = 1/C₁ + 1/C₂', `C = ${a}×${b2}/(${a}+${b2}) = ${fix(a * b2 / (a + b2), 2)} µF`] }; },
-    () => { const Q2 = randi(10, 900), V2 = randi(2, 30); return { q: `A capacitor stores <b>${Q2} µC</b> at <b>${V2} V</b>. Find its capacitance.`, a: Q2 / V2, unit: 'µF', steps: ['C = Q/V', `= ${Q2}/${V2} = ${fix(Q2 / V2, 2)} µF`] }; },
+  const S = L.stage(P.stageBox, { aspect: 2.05, minH: 300, maxH: 430, mobileAspect: 0.85 });
+  const S2 = a2trace(L, P);
+  let caps = [470, 220, 100], arr = 'one', V = 3, fl = null, ph = 0, vRef = null, fhist = [], peak = 0, fE = 0;
+  const K = A2Kit(P, { key: 'a2-store', terms: STERMS, missions: SMISSIONS, first: 'energy' });
+  const Ctot = () => (arr === 'par' ? caps.reduce((a, b) => a + b, 0) : arr === 'ser' ? 1 / caps.reduce((a, b) => a + 1 / b, 0) : caps[0]) * 1e-6;
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (g.pl.inside(x, y, 6)) return 'graph'; if (x < g.split) return 'bank'; return null; },
+    down: (k2, x, y) => { if (k2 === 'bank') K.show(arr === 'ser' ? 'series' : arr === 'par' ? 'parallel' : 'energy'); else K.show('energy'); },
+    move: (k2, x, y) => { if (k2 !== 'graph') return; const g = G0; V = clamp(Math.round(g.pl.ix(x) * 10) / 10, 0, 12); vs.set(V); check(); },
+  });
+  function check() { if (Math.abs(V - 6) < 0.05) { K.tick('area'); vRef = { V: 6, C: Ctot() }; } if (vRef && Math.abs(V - 12) < 0.05 && Math.abs(Ctot() - vRef.C) < 1e-9) K.tick('four'); }
+  L.loop(dt => {
+    ph += dt;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560, Ct = Ctot(), Q = Ct * V, En = 0.5 * Ct * V * V;
+    const split = narrow ? W : W * 0.46, bh = narrow ? H * 0.5 : H;
+    // bank
+    const cx = split * 0.5, cy = bh * 0.5, gap = 12, len = 38, cols = [C.red, C.green, C.blue];
+    if (arr === 'par') { const xs = [-1, 0, 1].map(i => cx + i * split * 0.2), top = cy - bh * 0.34, bot = cy + bh * 0.34; line(c, [[xs[0], top], [xs[2], top]], { color: C.ink2, width: 2 }); line(c, [[xs[0], bot], [xs[2], bot]], { color: C.ink2, width: 2 }); xs.forEach((x, i) => { line(c, [[x, top], [x, cy - 8]], { color: C.ink2, width: 2 }); line(c, [[x, cy + 8], [x, bot]], { color: C.ink2, width: 2 }); cCap(c, x, cy, gap, len, cols[i], true, V / 12); rich(c, `${caps[i]} µF`, x, cy + len / 2 + 22, { align: 'center', size: 11, w: 700, color: cols[i] }); rich(c, `${fix(V, 1)} V`, x, cy + len / 2 + 38, { align: 'center', size: 10.5, color: C.muted }); }); rich(c, 'same pd, charges add', cx, bot + 20, { align: 'center', size: 11, color: C.muted }); line(c, [[cx, top], [cx, top - 18]], { color: C.ink2, width: 2 }); line(c, [[cx, bot], [cx, bot + 4]], { color: C.ink2, width: 2 }); }
+    else if (arr === 'ser') { const ys = [-1, 0, 1].map(i => cy + i * bh * 0.22); line(c, [[cx, ys[0] - bh * 0.18], [cx, ys[2] + bh * 0.16]], { color: C.ink2, width: 2 }); const qv = Q; ys.forEach((y, i) => { cCap(c, cx, y, gap, len, cols[i], true, V / 12); rich(c, `${caps[i]} µF`, cx + 32, y, { size: 11, w: 700, color: cols[i] }); rich(c, `${fix(qv / (caps[i] * 1e-6), 2)} V`, cx - 32, y, { align: 'right', size: 10.5, color: C.muted }); }); rich(c, 'same charge, pds add', cx, ys[2] + bh * 0.2, { align: 'center', size: 11, color: C.muted }); }
+    else { cCap(c, cx, cy, gap, len * 1.2, cols[0], true, V / 12); rich(c, `${caps[0]} µF`, cx + 40, cy, { size: 12, w: 700, color: cols[0] }); line(c, [[cx, cy - 8 - bh * 0.2], [cx, cy - 8]], { color: C.ink2, width: 2 }); line(c, [[cx, cy + 8], [cx, cy + 8 + bh * 0.2]], { color: C.ink2, width: 2 }); }
+    rich(c, `total C = ${num(Ct * 1e6, 3)} µF`, cx, 18, { align: 'center', size: 13, w: 800, color: C.violet });
+    // flash: bulb
+    if (fl) { fl.t += dt; const P2 = fl.P0 * Math.exp(-fl.t / fl.tau); const a = clamp(P2 / 2000, 0, 1); c.fillStyle = `rgba(255,250,220,${a * 0.85})`; c.fillRect(0, 0, W, H); if (fl.t > fl.tau * 8 + 0.6) fl = null; }
+    // Q–V graph
+    const prect = narrow ? { x: 0, y: bh, w: W, h: H - bh } : { x: split, y: 0, w: W - split, h: H };
+    const pl = new Plot(S, { rect: prect, xmin: 0, xmax: 12, ymin: 0, ymax: Math.max(1, 0.79e-3 * 12 * 1e3) * 1.05, xlabel: '*V* / V', ylabel: '*Q* / mC', pad: { l: 52, r: 16, t: 26, b: 38 } });
+    pl.axes(); pl.curve(v => Ct * v * 1e3, { color: C.violet, width: 2.4 });
+    pl.area([[0, 0], [V, Q * 1e3]], alpha(C.orange, 0.35));
+    pl.dots([[V, Q * 1e3]], { r: 6, color: C.orange });
+    pl.label(V * 0.45, Q * 1e3 * 0.25, `area = ½QV = ${num(En, 3)} J`, { size: 12, w: 800, color: C.ink, bg: alpha(C.paper2, 0.85) });
+    pl.label(0.3, pl.ymax * 0.93, 'drag along the line to charge', { size: 11, color: C.muted });
+    G0 = { pl, split: narrow ? W : split };
+    // flash power trace
+    if (fl) { fhist.push([fl.t * 1000, fl.P0 * Math.exp(-fl.t / fl.tau)]); }
+    S2.begin(); const tp = new Plot(S2, { xmin: 0, xmax: 20, ymin: 0, ymax: Math.max(500, peak * 1.1), xlabel: 'time after firing / ms', ylabel: 'power / W', pad: { l: 60, r: 14, t: 10, b: 36 } });
+    tp.axes(); tp.curve(fhist, { color: C.orange, width: 2.4 }); tp.label(8, tp.ymax * 0.8, fhist.length ? `peak ${num(peak, 3)} W: ${num(fE, 3)} J in a few ms` : 'press Fire flash', { size: 11.5, w: 600, color: C.ink2 });
+    ro.set('C', `${num(Ct * 1e6, 3)} µF`); ro.set('Q', `${num(Q * 1e3, 3)} mC`); ro.set('W', `${num(En, 3)} J`); ro.set('W2', `${num(En, 3)} J`); ro.set('W3', `${num(Q * Q / (2 * Ct), 3)} J`);
+  }, [S, S2]);
+  const g = Group(P.side, 'Capacitor bank');
+  Seg(g, { options: [['one', 'One'], ['par', 'Parallel'], ['ser', 'Series']], value: arr, onchange: v => { arr = v; vRef = null; K.show(v === 'par' ? 'parallel' : v === 'ser' ? 'series' : 'energy'); if (v === 'par') K.tick('par'); if (v === 'ser') K.tick('ser'); } });
+  const vs = Slider(g, { id: 'st-v', label: 'Charging pd <i>V</i>', min: 0, max: 12, step: 0.1, value: V, unit: 'V', fmt: v => fix(v, 1), oninput: v => { V = v; K.show('energy'); check(); } });
+  Btns(g).append(el('button', { class: 'btn pri', type: 'button', onclick: () => { const Ct = Ctot(), E = 0.5 * Ct * V * V, Rf = 1.5, tau = Rf * Ct, P0 = V * V / Rf; fl = { t: 0, tau, P0, E }; fhist = []; peak = P0; fE = E; K.tick('flash'); if (P0 > 1000) K.tick('kw'); K.show('flash'); } }, 'Fire flash (1.5 Ω tube)'));
+  const ro = Readout(Group(P.side, 'Stored'), [['C', 'Total <i>C</i>'], ['Q', '<i>Q</i> = <i>CV</i>'], ['W', '½<i>QV</i>', 'hl'], ['W2', '½<i>CV</i>²'], ['W3', '<i>Q</i>²/2<i>C</i>']]);
+  K.panel('Tap the bank or the graph');
+  K.tiles('5.4.2, 5.4.3, 5.4.6 · Energy, combinations and uses', `<div class="eqs" style="margin-top:10px">${[['W = \\frac{1}{2}QV = \\frac{1}{2}CV^2 = \\frac{Q^2}{2C}', 'area under Q–V'], ['C = C_1 + C_2 + C_3', 'parallel'], ['\\frac{1}{C} = \\frac{1}{C_1} + \\frac{1}{C_2} + \\frac{1}{C_3}', 'series']].map(([a, b]) => `<div class="eqrow"><span>${T(a)}</span><small>${b}</small></div>`).join('')}</div>`);
+  Drill(P.below, { title: 'Energy & combinations drill', cls: 'wide', gens: [
+    () => { const Cu = randi(10, 4700), V = randi(3, 30); return { q: `Find the energy stored in a <b>${Cu} µF</b> capacitor charged to <b>${V} V</b>.`, a: 0.5 * Cu * 1e-6 * V * V, unit: 'J', steps: [`W = ½CV² = ½ × ${Cu}×10⁻⁶ × ${V}²`, `= ${num(0.5 * Cu * 1e-6 * V * V, 3)} J`] }; },
+    () => { const a = randi(1, 10) * 10, b = randi(1, 10) * 10, s = 1 / (1 / a + 1 / b); return { q: `Find the total capacitance of <b>${a} µF</b> and <b>${b} µF</b> in <b>series</b>.`, a: s, unit: 'µF', steps: [`1/C = 1/${a} + 1/${b}`, `C = ${num(s, 3)} µF`] }; },
+    () => { const a = randi(1, 10) * 10, b = randi(1, 10) * 10, c3 = randi(1, 10) * 10; return { q: `Find the total capacitance of <b>${a} µF</b>, <b>${b} µF</b> and <b>${c3} µF</b> in <b>parallel</b>.`, a: a + b + c3, unit: 'µF', steps: [`C = ${a} + ${b} + ${c3} = ${a + b + c3} µF`] }; },
+    () => { const Q = randi(2, 20), Cu = randi(100, 2000); return { q: `A capacitor of <b>${Cu} µF</b> stores <b>${Q} mC</b>. Find the energy stored.`, a: (Q * 1e-3) ** 2 / (2 * Cu * 1e-6), unit: 'J', steps: ['W = Q²/2C', `= (${Q}×10⁻³)² / (2 × ${Cu}×10⁻⁶) = ${num((Q * 1e-3) ** 2 / (2 * Cu * 1e-6), 3)} J`] }; },
+    () => ({ q: 'The pd across a capacitor is tripled. The energy stored…', options: ['increases 9 times', 'triples', 'increases 6 times', 'is unchanged'], correct: 0, why: 'W = ½CV² ∝ V².' }),
+    () => ({ q: 'Why is a capacitor used in a camera flash rather than the battery directly?', options: ['It can release its energy in a very short time, giving a very high power', 'It stores more energy than the battery', 'It raises the energy of the battery', 'It makes the flash last longer'], correct: 0, why: 'P = W/t: same energy, tiny time, huge power.' }),
   ] });
 }
 
@@ -8177,8 +8647,8 @@ topic({
     ['5.4.6', 'describe uses of capacitors, such as flash photography', 'store'],
   ],
   labs: [
-    { id: 'rc', title: 'Charge & discharge', hint: 'τ = RC', spec: ['5.4.1', '5.4.4', '5.4.5'], mount: mountRC },
-    { id: 'store', title: 'Energy & combinations', hint: 'area under Q–V', spec: ['5.4.2', '5.4.3', '5.4.6'], mount: mountStore },
+    { id: 'rc', title: 'Charge & discharge', hint: 'τ = RC', spec: ['5.4.1', '5.4.4', '5.4.5'], mount: mountRC, noFill: true },
+    { id: 'store', title: 'Energy & combinations', hint: 'area under Q–V', spec: ['5.4.2', '5.4.3', '5.4.6'], mount: mountStore, noFill: true },
   ],
   equations: [['C = \\frac{Q}{V}', ''], ['W = \\frac{1}{2}CV^2', ''], ['Q = Q_0e^{-t/RC}', ''], ['\\tau = RC', ''], ['C_T = \\Sigma C', 'parallel'], ['\\frac{1}{C_T} = \\Sigma\\frac{1}{C}', 'series']],
   traps: ['Capacitors combine the opposite way to resistors.', 'µF: 1 µF = 10⁻⁶ F.', 'Energy is ½QV, not QV (the other half is dissipated in the resistor while charging).', 'Time constant: 37% <b>remaining</b> on discharge, 63% <b>reached</b> on charging.', 'ln V against t has gradient −1/RC, not −RC.'],
@@ -8205,167 +8675,309 @@ const xmark = (c, x, y, r, col) => { c.strokeStyle = col; c.lineWidth = 1.4; c.b
 const omark = (c, x, y, r, col) => { c.strokeStyle = col; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); dot(c, x, y, r * 0.3, col); };
 
 /* ---------- Lab A: F = BIl and field patterns ---------- */
+const MTERMS = {
+  B: ['Magnetic flux density B', 'The <b>force per unit current per unit length</b> on a wire at right angles to the field: B = F/Il. A vector, measured in tesla.'],
+  tesla: ['The tesla', '1 T is the flux density that gives a force of <b>1 N on 1 m of wire carrying 1 A</b> at right angles to the field. 1 T = 1 N A⁻¹ m⁻¹.'],
+  F: ['F = BIl sin θ', 'θ is the angle between the wire and the field. Biggest at 90° (F = BIl); <b>zero when the wire is parallel</b> to the field.'],
+  flh: ['Fleming’s left-hand rule', '<b>F</b>irst finger = <b>F</b>ield (N → S), se<b>C</b>ond finger = <b>C</b>urrent (+ → −), thu<b>M</b>b = <b>M</b>otion (force). Reverse the current or the field and the force reverses.'],
+  wire: ['Field of a straight wire', '<b>Concentric circles</b> centred on the wire, further apart further out. Direction by the <b>right-hand grip rule</b>: thumb along the current, fingers curl with the field.'],
+  sol: ['Field of a solenoid', 'Like a bar magnet outside; <b>strong and uniform inside</b> (parallel, equally spaced lines). Grip the coil with the right hand, fingers along the current: thumb points to the N end.'],
+};
+const MMISSIONS = [
+  ['max', 'Set the wire at <b>90°</b> to the field: biggest force', 'B'],
+  ['zero', 'Turn the wire <b>parallel</b> to the field: no force', 'F'],
+  ['half', 'Find the angle where the force is <b>half</b> the maximum', 'F'],
+  ['rev', '<b>Reverse the current</b>: the force flips', 'flh'],
+  ['tesla', 'Make exactly <b>1 N</b> with B = 1 T, I = 1 A, l = 1 m', 'tesla'],
+  ['wire', 'Look at the field of a <b>straight wire</b>, then reverse its current', 'wire'],
+  ['sol', 'Look at the field of a <b>solenoid</b>: find the N end', 'sol'],
+];
 function mountMotor(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 460, mobileAspect: 1.05 });
-  let mode = 'force', B = 0.08, I = 3, lcm = 5, ang = 90, dir = 1, t = 0;
+  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 470, mobileAspect: 0.95 });
+  const S2 = a2trace(L, P);
+  let view = 'force', B = 0.2, I = 4, l = 0.1, th = 50, rev = false, ph = 0, wrev = false, wireRevd = false;
+  const K = A2Kit(P, { key: 'a2-motor', terms: MTERMS, missions: MMISSIONS, first: 'B' });
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (view !== 'force') return 'bg'; if (hyp(x - g.ex, y - g.ey) < 26 || hyp(x - g.ex2, y - g.ey2) < 26) return 'end'; if (x < g.px0 + 40 || x > g.px1 - 40) return 'pole'; if (hyp(x - g.cx, y - g.cy) < 50) return 'wire'; if (g.hand && x > g.hand[0] - 60 && y > g.hand[1] - 70) return 'hand'; return 'field'; },
+    down: k2 => { if (k2 === 'end') K.show('F'); else if (k2 === 'pole' || k2 === 'field') K.show('B'); else if (k2 === 'wire') K.show('F'); else if (k2 === 'hand') K.show('flh'); else K.show(view === 'wire' ? 'wire' : 'sol'); },
+    move: (k2, x, y) => { if (k2 !== 'end') return; const g = G0; let a = Math.atan2(-(y - g.cy), x - g.cx) / DEG; a = ((a % 180) + 180) % 180; a = Math.round(a); th = a; ts.set(a); },
+  });
   L.loop(dt => {
-    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h;
-    if (mode === 'force') {
-      const F = B * I * lcm / 100 * Math.sin(ang * DEG);
-      // magnet poles
-      const cx = W * 0.4, cy = H * 0.52, pw = Math.min(W * 0.22, 190), ph = H * 0.5;
-      c.fillStyle = alpha(C.red, .85); c.fillRect(cx - pw - 60, cy - ph / 2, 60, ph); c.fillStyle = alpha(C.blue, .85); c.fillRect(cx + pw, cy - ph / 2, 60, ph);
-      rich(c, 'N', cx - pw - 30, cy, { align: 'center', size: 22, w: 800, color: C.paper2 }); rich(c, 'S', cx + pw + 30, cy, { align: 'center', size: 22, w: 800, color: C.paper2 });
-      for (let k = 0; k < 6; k++) { const y = cy - ph / 2 + 16 + k * (ph - 32) / 5; arrow(c, cx - pw + 4, y, cx + pw - 4, y, { color: alpha(C.violet, .5), width: 1.2, head: 7 }); }
-      rich(c, `*B* = ${fix(B * 1000, 0)} mT`, cx, cy - ph / 2 - 12, { align: 'center', size: 12, w: 600, color: C.violet });
-      // wire at angle θ to field (drawn in the plane of the screen) — force is into/out of the page; show as a side panel
-      const wl = ph * 0.8 * (lcm / 10), a = ang * DEG, wx = Math.cos(a) * wl / 2, wy = Math.sin(a) * wl / 2;
-      line(c, [[cx - wx, cy + wy], [cx + wx, cy - wy]], { color: C.orange, width: 5 });
-      arrow(c, cx - dir * wx * 0.3, cy + dir * wy * 0.3, cx + dir * wx * 0.3, cy - dir * wy * 0.3, { color: C.ink, width: 2, head: 9 }); rich(c, '*I*', cx + wx * 0.3 + 10, cy - wy * 0.3, { size: 14, color: C.ink });
-      // L × B with current up-screen and B to the right points into the page
-      if (F > 1e-5) (dir > 0 ? xmark : omark)(c, cx + 34, cy + 34, 12, C.green);
-      rich(c, F > 1e-5 ? `force ${dir > 0 ? 'INTO' : 'OUT of'} the page: ${fix(F * 1000, 2)} mN` : 'wire parallel to B: no force', cx, cy + ph / 2 + 22, { align: 'center', size: 13, w: 700, color: C.green });
-      // current balance reading
-      const bx = W * 0.84, by = H * 0.4; c.fillStyle = C.paper; c.strokeStyle = C.ink; c.lineWidth = 2; rrect(c, bx - 70, by - 26, 140, 52, 6); c.fill(); c.stroke();
-      rich(c, `${fix(F / G * 1000, 3)} g`, bx, by, { align: 'center', size: 20, mono: true, w: 600, color: C.blue });
-      rich(c, 'top-pan balance change', bx, by + 40, { align: 'center', size: 11, color: C.muted }); rich(c, '(magnet on balance, wire fixed)', bx, by + 56, { align: 'center', size: 10.5, color: C.muted });
-      ro.set('F', `${fix(F * 1000, 3)} mN`); ro.set('m', `${fix(F / G * 1000, 3)} g`); ro.set('Bc', `${fix(B, 3)} T`);
+    ph += dt;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    if (view === 'force') {
+      const px0 = W * 0.05, px1 = narrow ? W * 0.95 : W * 0.66, cx = (px0 + px1) / 2, cy = H * 0.5, pw = Math.min(70, W * 0.1);
+      // poles
+      c.fillStyle = '#d94c4c'; rrect(c, px0, H * 0.16, pw, H * 0.68, 8); c.fill(); c.fillStyle = '#3f6fd8'; rrect(c, px1 - pw, H * 0.16, pw, H * 0.68, 8); c.fill();
+      rich(c, 'N', px0 + pw / 2, cy, { align: 'center', size: 26, w: 900, color: '#fff' }); rich(c, 'S', px1 - pw / 2, cy, { align: 'center', size: 26, w: 900, color: '#fff' });
+      for (let i = 0; i < 7; i++) { const y = H * 0.2 + i * H * 0.6 / 6; arrow(c, px0 + pw + 4, y, px1 - pw - 4, y, { color: alpha(C.violet, 0.35), width: 1.2, head: 8 }); }
+      rich(c, `B = ${fix(B, 2)} T (N → S)`, cx, H * 0.1, { align: 'center', size: 12, w: 700, color: C.violet });
+      // wire at angle θ in the plane of the page
+      const len = Math.min((px1 - px0 - 2 * pw) * 0.44, H * 0.36) * (0.5 + l), a = th * DEG, ux = Math.cos(a), uy = -Math.sin(a);
+      const sgn = rev ? -1 : 1, ex = cx + ux * len * sgn, ey = cy + uy * len * sgn, ex2 = cx - ux * len * sgn, ey2 = cy - uy * len * sgn;
+      line(c, [[ex2, ey2], [ex, ey]], { color: C.orange, width: 7 });
+      flowDots(c, [[ex2, ey2], [ex, ey]], ph * 1.2, 6, '#fff', 2.2);
+      arrow(c, cx + ux * len * 0.5 * sgn - ux * 12 * sgn, cy + uy * len * 0.5 * sgn - uy * 12 * sgn, cx + ux * len * 0.5 * sgn + ux * 14 * sgn, cy + uy * len * 0.5 * sgn + uy * 14 * sgn, { color: C.ink, width: 2.4, head: 10 });
+      rich(c, `I = ${fix(I, 1)} A`, cx + ux * len * 0.5 * sgn + 12, cy + uy * len * 0.5 * sgn - 16, { size: 11.5, w: 700, color: C.orange, bg: alpha(C.paper2, 0.85) });
+      handle(c, ex, ey, C.orange, false); handle(c, ex2, ey2, C.orange, false);
+      // angle arc
+      c.beginPath(); c.arc(cx, cy, 30, -a, 0, false); c.strokeStyle = C.green; c.lineWidth = 2; c.stroke(); rich(c, `θ = ${th}°`, cx + 36, cy - 14, { size: 12, w: 700, color: C.green, bg: alpha(C.paper2, 0.85) });
+      // force: out of / into the page, symbol size ∝ F
+      const F = B * I * l * Math.sin(a), out = rev; // field +x, current at angle a (up-right): I × B points into the page for a in (0,180)
+      const rs = clamp(8 + 40 * Math.sqrt(F / (1 * 10 * 1)), 6, 44);
+      if (F > 1e-6) { (out ? omark : xmark)(c, cx, cy + (narrow ? 0 : 0), rs, C.red); rich(c, `F = ${num(F, 3)} N ${out ? 'OUT of the page ⊙' : 'INTO the page ⊗'}`, cx, H * 0.92, { align: 'center', size: 13, w: 800, color: C.red, bg: alpha(C.paper2, 0.9) }); }
+      else rich(c, 'F = 0: wire parallel to the field', cx, H * 0.92, { align: 'center', size: 13, w: 800, color: C.muted, bg: alpha(C.paper2, 0.9) });
+      G0 = { px0, px1, cx, cy, ex, ey, ex2, ey2, hand: null };
+      // Fleming's left hand (desktop)
+      if (!narrow) {
+        const hx = W * 0.83, hy = H * 0.55; G0.hand = [hx, hy];
+        rich(c, 'Fleming’s left hand', hx, H * 0.14, { align: 'center', size: 12.5, w: 800, color: C.ink });
+        arrow(c, hx, hy, hx + 70, hy, { color: C.violet, width: 3 }); rich(c, 'First finger: Field', hx + 4, hy + 16, { size: 11, w: 700, color: C.violet });
+        const cxx = Math.cos(a) * (rev ? -1 : 1), cyy = -Math.sin(a) * (rev ? -1 : 1); arrow(c, hx, hy, hx + cxx * 60, hy + cyy * 60, { color: C.orange, width: 3 }); rich(c, 'seCond: Current', hx + cxx * 62 + (cxx < 0 ? -6 : 6), hy + cyy * 62 - 10, { size: 11, w: 700, color: C.orange, align: cxx < 0 ? 'right' : 'left' });
+        if (F > 1e-6) { (out ? omark : xmark)(c, hx, hy, 14, C.red); rich(c, `thuMb: Motion ${out ? '(out)' : '(in)'}`, hx, hy + 40, { align: 'center', size: 11, w: 700, color: C.red }); }
+        rich(c, 'drag the wire ends', cx, H * 0.92 - 24, { align: 'center', size: 10.5, color: C.muted });
+      }
+      if (th === 90 || th === 89 || th === 91) K.tick('max');
+      if (th <= 1 || th >= 179) K.tick('zero');
+      if (th === 30 || th === 150) K.tick('half');
+      if (Math.abs(B - 1) < 1e-9 && Math.abs(I - 1) < 1e-9 && Math.abs(l - 1) < 1e-9 && th === 90) K.tick('tesla');
+      // trace: F against θ
+      S2.begin(); const Fm = B * I * l; const pl = new Plot(S2, { xmin: 0, xmax: 180, ymin: 0, ymax: Math.max(0.01, Fm) * 1.15, xlabel: 'θ / °', ylabel: '*F* / N', pad: { l: 56, r: 14, t: 10, b: 36 } });
+      pl.axes(); pl.curve(x => Fm * Math.sin(x * DEG), { color: C.violet, width: 2 }); pl.dots([[th, F]], { r: 5, color: C.red }); pl.label(th + 3, F + Fm * 0.08, `${num(F, 3)} N`, { size: 11.5, w: 700, color: C.red }); pl.label(4, Fm * 1.05, '*F* = *BIl* sin θ', { size: 12, w: 700, color: C.ink2 });
+      ro.set('F', `${num(F, 3)} N`); ro.set('Fm', `${num(Fm, 3)} N`); ro.set('Bc', `${fix(B, 2)} T = ${fix(B, 2)} N A⁻¹ m⁻¹`);
     } else {
-      // field patterns: straight wire (cross section) and solenoid
-      const cx = W * 0.27, cy = H * 0.5;
-      for (let r = 22; r < Math.min(W * 0.24, H * 0.45); r += 18) { c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.strokeStyle = alpha(C.violet, .7 - r / 400); c.lineWidth = 1.3; c.stroke(); const a = -t * dir; const px = cx + r * Math.cos(a + r), py = cy + r * Math.sin(a + r); arrow(c, px, py, px + dir * Math.sin(a + r) * 8, py - dir * Math.cos(a + r) * 8, { color: C.violet, width: 1.3, head: 7 }); /* screen y is down: this tangent is anticlockwise on screen for dir > 0 */ }
-      (dir > 0 ? omark : xmark)(c, cx, cy, 10, C.orange);
-      rich(c, `current ${dir > 0 ? 'out of' : 'into'} page: field ${dir > 0 ? 'anticlockwise' : 'clockwise'} (right-hand grip)`, cx, 20, { align: 'center', size: 11.5, color: C.ink2, w: 600 });
-      // solenoid
-      const sx = W * 0.62, sw = W * 0.3, sy = H * 0.5, sh = H * 0.22;
-      for (let k = 0; k < 10; k++) { const x = sx + k * sw / 9; (dir > 0 ? omark : xmark)(c, x, sy - sh / 2, 6, C.orange); (dir > 0 ? xmark : omark)(c, x, sy + sh / 2, 6, C.orange); }
-      for (let k = -2; k <= 2; k++) { const y = sy + k * sh / 6; arrow(c, sx - 10, y, sx + sw + 10, y, { color: alpha(C.violet, .8), width: 1.3, head: 7 }); }
-      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(sx + sw / 2, sy + s * sh * 0.1, sw * 0.62, sh * 1.3, 0, s > 0 ? 0 : Math.PI, s > 0 ? Math.PI : TAU); c.strokeStyle = alpha(C.violet, .5); c.stroke(); }
-      rich(c, dir > 0 ? 'N' : 'S', sx + sw + 24, sy, { size: 18, w: 800, color: C.red }); rich(c, dir > 0 ? 'S' : 'N', sx - 24, sy, { align: 'right', size: 18, w: 800, color: C.blue });
-      rich(c, 'solenoid: uniform field inside, like a bar magnet outside', sx + sw / 2, 20, { align: 'center', size: 11.5, color: C.ink2, w: 600 });
-      ro.set('F', '—'); ro.set('m', '—'); ro.set('Bc', '—');
+      const cx = W / 2, cy = H / 2, dir = wrev ? -1 : 1;
+      if (view === 'wire') {
+        for (let k = 1; k <= 6; k++) { const r = 14 + k * k * 6; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.strokeStyle = alpha(C.violet, 0.6 - k * 0.06); c.lineWidth = 1.5; c.stroke(); for (const q of [0, 1, 2, 3]) { const an = q * Math.PI / 2 + Math.PI / 4 + ph * 0.25 * dir; const x = cx + r * Math.cos(an), y = cy + r * Math.sin(an); arrow(c, x, y, x - Math.sin(an) * 9 * dir, y + Math.cos(an) * 9 * dir, { color: C.violet, width: 1.6, head: 8 }); } }
+        (wrev ? xmark : omark)(c, cx, cy, 13, C.orange);
+        rich(c, wrev ? 'current INTO the page ⊗: field clockwise' : 'current OUT of the page ⊙: field anticlockwise', cx, 18, { align: 'center', size: 13, w: 700, color: C.ink2 });
+        rich(c, 'circles get further apart: the field weakens with distance', cx, H - 14, { align: 'center', size: 11.5, color: C.muted });
+      } else {
+        const sw2 = Math.min(W * 0.5, 320), sh = Math.min(H * 0.34, 110), x0 = cx - sw2 / 2, x1 = cx + sw2 / 2;
+        for (let k = -3; k <= 3; k++) { const y = cy + k * sh / 7; arrow(c, x0 + 6, y, x1 - 6, y, { color: alpha(C.violet, 0.7), width: 1.4, head: 8, }); }
+        for (const s of [-1, 1]) for (let k = 1; k <= 3; k++) { const yy = cy + s * sh / 7 * (4 - k); c.beginPath(); c.moveTo(x1, yy); c.bezierCurveTo(x1 + 60 * k, yy + s * 40 * k, x0 - 60 * k, yy + s * 40 * k, x0, yy); c.strokeStyle = alpha(C.violet, 0.45); c.lineWidth = 1.3; c.stroke(); }
+        const nt = 10; for (let i = 0; i < nt; i++) { const x = x0 + (i + 0.5) * sw2 / nt; c.strokeStyle = C.orange; c.lineWidth = 3; c.beginPath(); c.ellipse(x, cy, 6, sh / 2 + 6, 0, 0, TAU); c.stroke(); }
+        const nEnd = wrev ? 'left' : 'right';
+        rich(c, nEnd === 'right' ? 'N' : 'S', x1 + 18, cy, { size: 20, w: 900, color: nEnd === 'right' ? C.red : C.blue }); rich(c, nEnd === 'right' ? 'S' : 'N', x0 - 30, cy, { size: 20, w: 900, color: nEnd === 'right' ? C.blue : C.red });
+        rich(c, 'uniform inside, like a bar magnet outside', cx, 18, { align: 'center', size: 13, w: 700, color: C.ink2 });
+        rich(c, 'reverse the current to swap the poles', cx, H - 14, { align: 'center', size: 11.5, color: C.muted });
+      }
+      S2.begin(); rich(S2.ctx, view === 'wire' ? 'Right-hand grip: thumb along the current, fingers curl with the field.' : 'Right-hand grip on the coil: fingers follow the current, thumb points to the N end.', S2.w / 2, S2.h / 2, { align: 'center', size: 13, w: 600, color: C.ink2 });
+      ro.set('F', '—'); ro.set('Fm', '—'); ro.set('Bc', '—');
     }
-  }, [S]);
+  }, [S, S2]);
   const g = Group(P.side, 'View');
-  Seg(g, { options: [['force', 'Force on a wire'], ['patterns', 'Field patterns']], value: mode, onchange: v => { mode = v; gf.hidden = v !== 'force'; } });
-  const gf = el('div', { class: 'grp' }); g.append(gf);
-  Slider(gf, { id: 'mg-B', label: 'Flux density <i>B</i>', min: 0.01, max: 0.3, step: 0.01, value: B, unit: 'T', fmt: v => fix(v, 2), oninput: v => B = v });
-  Slider(gf, { id: 'mg-I', label: 'Current <i>I</i>', min: 0, max: 8, step: 0.1, value: I, unit: 'A', fmt: v => fix(v, 1), oninput: v => I = v });
-  Slider(gf, { id: 'mg-l', label: 'Length in field <i>l</i>', min: 1, max: 10, step: 0.5, value: lcm, unit: 'cm', fmt: v => fix(v, 1), oninput: v => lcm = v });
-  Slider(gf, { id: 'mg-a', label: 'Angle between wire and field <i>θ</i>', min: 0, max: 90, step: 1, value: ang, unit: '°', fmt: v => fix(v, 0), oninput: v => ang = v });
-  Btns(g).append(el('button', { class: 'btn', type: 'button', onclick: () => dir = -dir }, 'Reverse current'));
-  const ro = Readout(Group(P.side, 'Force'), [['F', '<i>F</i> = <i>BIl</i> sin <i>θ</i>', 'hl'], ['m', 'Balance reading'], ['Bc', '<i>B</i>']]);
-  Note(P.side, '<b>Fleming’s left-hand rule:</b> First finger = Field (N → S), seCond finger = Current, thuMb = Motion (force). The force is biggest when the wire is at 90° to the field and zero when parallel.');
-  EqCard(P.below, 'Motor effect (5.5.1–5.5.2)', [['F = BIl\\sin\\theta', ''], ['B = \\frac{F}{Il}', 'defines the tesla'], ['1\\,\\text{T} = 1\\,\\text{N A}^{-1}\\,\\text{m}^{-1}', '']]);
-  Card(P.below, 'Definitions', list(['<b>Magnetic flux density</b> B is the force per unit current per unit length on a conductor placed at right angles to the field.', 'One <b>tesla</b> is the flux density that produces a force of 1 N on a 1 m length of wire carrying 1 A at right angles to the field.', 'Current balance: the magnet sits on a top-pan balance; the reading change × g equals the force on the wire (Newton’s third law).', 'Field patterns: concentric circles round a straight wire (right-hand grip rule); a uniform field inside a long solenoid.']));
-  Drill(P.below, { title: 'Motor effect drill', gens: [
-    () => { const B2 = +rand(0.02, 1).toFixed(2), I2 = +rand(0.5, 10).toFixed(1), l = +rand(0.02, 0.5).toFixed(2); return { q: `A wire of length <b>${l} m</b> carrying <b>${I2} A</b> lies at right angles to a field of <b>${B2} T</b>. Find the force.`, a: B2 * I2 * l, unit: 'N', steps: ['F = BIl', `= ${B2} × ${I2} × ${l} = ${fix(B2 * I2 * l, 4)} N`] }; },
-    () => { const B2 = +rand(0.05, 0.5).toFixed(2), I2 = randi(1, 10), l = +rand(0.05, 0.3).toFixed(2), a = pick([20, 30, 45, 60]); return { q: `Same idea at an angle: <b>B = ${B2} T</b>, <b>I = ${I2} A</b>, <b>l = ${l} m</b>, wire at <b>${a}°</b> to the field. Find F.`, a: B2 * I2 * l * Math.sin(a * DEG), unit: 'N', steps: ['F = BIl sin θ', `= ${fix(B2 * I2 * l * Math.sin(a * DEG), 4)} N`] }; },
-    () => { const dm = +rand(0.5, 5).toFixed(2), I2 = randi(2, 8), l = +rand(0.03, 0.1).toFixed(2); const F = dm / 1000 * G; return { q: `In a current balance the reading changes by <b>${dm} g</b> when <b>${I2} A</b> flows through <b>${l} m</b> of wire in the field. Find B.`, a: F / (I2 * l), unit: 'T', steps: [`F = Δm g = ${sci(F, 3)} N`, `B = F/Il = ${fix(F / (I2 * l), 4)} T`] }; },
+  Seg(g, { options: [['force', 'Force on a wire'], ['wire', 'Straight wire field'], ['sol', 'Solenoid field']], value: view, wrap: true, onchange: v => { view = v; wrev = false; K.show(v === 'force' ? 'B' : v); if (v === 'sol') K.tick('sol'); } });
+  Switch(g, { label: 'Reverse the current', value: false, onchange: v => { if (view === 'force') { rev = v; K.tick('rev'); K.show('flh'); } else { wrev = v; if (view === 'wire') K.tick('wire'); K.show(view); } } });
+  const g2 = Group(P.side, 'Wire in the field');
+  Slider(g2, { id: 'mo-b', label: 'Flux density <i>B</i>', min: 0.05, max: 1, step: 0.05, value: B, unit: 'T', fmt: v => fix(v, 2), oninput: v => { B = v; K.show('B'); } });
+  Slider(g2, { id: 'mo-i', label: 'Current <i>I</i>', min: 0.5, max: 10, step: 0.5, value: I, unit: 'A', fmt: v => fix(v, 1), oninput: v => { I = v; K.show('F'); } });
+  Slider(g2, { id: 'mo-l', label: 'Length in field <i>l</i>', min: 0.05, max: 1, step: 0.05, value: l, unit: 'm', fmt: v => fix(v, 2), oninput: v => { l = v; K.show('F'); } });
+  const ts = Slider(g2, { id: 'mo-t', label: 'Angle θ to the field', min: 0, max: 180, step: 1, value: th, unit: '°', fmt: v => fix(v, 0), oninput: v => { th = v; K.show('F'); } });
+  const ro = Readout(Group(P.side, 'Force'), [['F', '<i>F</i> = <i>BIl</i> sin θ', 'hl'], ['Fm', 'Maximum (θ = 90°)'], ['Bc', '<i>B</i>']]);
+  K.panel('Tap the magnet, wire or hand');
+  K.tiles('5.5.1–5.5.2 · Magnetic fields and the motor effect');
+  Drill(P.below, { title: 'Motor effect drill', cls: 'wide', gens: [
+    () => { const B = +rand(0.05, 0.8).toFixed(2), I = randi(1, 10), l = randi(5, 50), th = pick([30, 45, 60, 90]); const F = B * I * l / 100 * Math.sin(th * DEG); return { q: `A wire of length <b>${l} cm</b> carries <b>${I} A</b> at <b>${th}°</b> to a field of <b>${B} T</b>. Find the force on it.`, a: F, unit: 'N', steps: [`F = BIl sin θ = ${B} × ${I} × ${l / 100} × sin ${th}°`, `= ${num(F, 3)} N`] }; },
+    () => { const F = +rand(0.01, 0.5).toFixed(3), I = randi(2, 8), l = randi(5, 30); return { q: `A wire <b>${l} cm</b> long carrying <b>${I} A</b> at right angles to a field feels a force of <b>${F} N</b>. Find B.`, a: F / (I * l / 100), unit: 'T', steps: [`B = F/Il = ${F} / (${I} × ${l / 100})`, `= ${num(F / (I * l / 100), 3)} T`] }; },
+    () => ({ q: 'Define the tesla.', options: ['The flux density that gives a force of 1 N on 1 m of wire carrying 1 A at right angles to the field', 'The flux through 1 m² of area', 'The force on 1 C moving at 1 m s⁻¹', 'One weber per metre'], correct: 0, why: 'B = F/Il, so 1 T = 1 N A⁻¹ m⁻¹.' }),
+    () => ({ q: 'In Fleming’s left-hand rule, the second finger represents…', options: ['the current', 'the field', 'the force', 'the flux'], correct: 0, why: 'First finger Field, seCond finger Current, thuMb Motion.' }),
+    () => ({ q: 'A current-carrying wire lies along the field lines. The force on it is…', options: ['zero', 'a maximum', 'BIl', 'BIl/2'], correct: 0, why: 'θ = 0°: sin 0 = 0.' }),
+    () => ({ q: 'Describe the field inside a long solenoid.', options: ['Strong and uniform: parallel, equally spaced lines', 'Concentric circles around the coil', 'Zero', 'Strongest at the ends'], correct: 0, why: 'Inside a long solenoid the field is uniform.' }),
   ] });
 }
 
-/* ---------- Lab B: electromagnetic induction ---------- */
+const ITERMS = {
+  flux: ['Magnetic flux Φ = BA', 'Flux density × the area <b>at right angles</b> to the field. Unit the <b>weber</b> (Wb = T m²).'],
+  link: ['Flux linkage NΦ', 'Flux × number of turns of the coil. Unit Wb-turns. More turns link more flux.'],
+  faraday: ['Faraday’s law', 'The induced emf is <b>proportional to the rate of change of flux linkage</b>: E = −Δ(NΦ)/Δt.'],
+  lenz: ['Lenz’s law', 'The induced current flows in a direction that <b>opposes the change</b> producing it. Push N in: the coil makes an N pole facing it and repels it. Pull it out: an S pole attracts it back.'],
+  rate: ['Rate, not amount', 'A magnet resting inside the coil gives <b>no emf</b>, however much flux links the coil. Only a <b>change</b> in flux linkage induces an emf. Faster movement, bigger emf.'],
+  energy: ['Why Lenz must be true', 'You have to do <b>work</b> against the opposing force to move the magnet: that work becomes the electrical energy. If it didn’t oppose, you’d get energy for nothing.'],
+};
+const IMISSIONS = [
+  ['in', 'Push the magnet <b>into</b> the coil: the meter kicks', 'faraday'],
+  ['still', 'Hold it <b>still</b> inside the coil: no emf', 'rate'],
+  ['out', 'Pull it <b>out</b>: the meter kicks the other way', 'lenz'],
+  ['fast', 'Move it <b>fast</b>: get an emf over 0.5 V', 'rate'],
+  ['turns', 'Use <b>double the turns</b>: double the flux linkage', 'link'],
+  ['full', 'Read the flux when the magnet is <b>fully inside</b>', 'flux'],
+  ['work', 'Feel Lenz: the coil’s pole <b>repels</b> the approaching magnet', 'energy'],
+];
 function mountInduction(P, L) {
-  const S1 = L.stage(P.stageBox, { aspect: 2.4, minH: 230, maxH: 300, mobileAspect: 1.3 });
-  const S2 = L.stage(P.stageBox, { aspect: 2.2, minH: 260, maxH: 380, plain: true });
-  let mode = 'magnet', N = 200, auto = true, x = -1.2, xv = 0, drag = false, t = 0, hist = [], w = 3, Bg = 0.1, A = 0.01, flip = 1;
-  const phi = xx => 2e-4 * flip / Math.pow(1 + (xx / 0.25) ** 2, 1.5); // flux through one turn, Wb
-  const geo = () => ({ cx: S1.w * 0.45, sc: S1.w * 0.25 });
-  Pointer(S1, { hit: (px) => mode === 'magnet' ? 'm' : null, down: () => { drag = true; auto = false; }, up: () => drag = false, move: (_, px) => { const g = geo(); const nx = (px - g.cx) / g.sc; xv = (nx - x) / 0.016; x = clamp(nx, -1.6, 1.6); } });
-  let lastPhi = null;
+  const S = L.stage(P.stageBox, { aspect: 2, minH: 300, maxH: 440, mobileAspect: 1.05 });
+  const S2 = L.stage(P.stageBox, { aspect: 3.6, minH: 150, maxH: 200, plain: true });
+  const A = 1e-3, B0 = 0.5; // coil area m², flux density inside when the magnet is fully in
+  let mx = 0.15, vx = 0, drag = false, N = 200, flip = false, t = 0, hist = [], lastLink = 0, emf = 0, needle = 0, stillT = 0, auto = false, ap = 0;
+  const K = A2Kit(P, { key: 'a2-induction', terms: ITERMS, missions: IMISSIONS, first: 'faraday' });
+  let G0 = null, lastX = 0, lastT = 0;
+  // fraction of B0 linking the coil, for the magnet's leading pole at position p (0 = far left, coil spans 0.55–0.8)
+  const frac = p => { const z = p - 0.62; return 1 / (1 + Math.exp(-z / 0.035)); };
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (x > g.mL && x < g.mR && Math.abs(y - g.cy) < 30) return 'mag'; if (x > g.cL && x < g.cR && Math.abs(y - g.cy) < g.ch) return 'coil'; if (hyp(x - g.gx, y - g.gy) < 40) return 'meter'; return null; },
+    down: (k2, x) => { if (k2 === 'mag') { drag = true; auto = false; lastX = x; lastT = performance.now(); K.show('faraday'); } else if (k2 === 'coil') K.show('lenz'); else K.show('link'); },
+    move: (k2, x) => { if (k2 !== 'mag') return; const g = G0; mx = clamp(mx + (x - lastX) / g.span, 0.02, 0.9); lastX = x; },
+    up: () => { drag = false; },
+  });
   L.loop(dt => {
     t += dt;
-    let flux, emf;
-    if (mode === 'magnet') {
-      if (auto) { x = 1.4 * Math.sin(t * 1.4); }
-      flux = N * phi(x);
-    } else { flux = N * Bg * A * Math.cos(w * t); }
-    emf = lastPhi == null || dt === 0 ? 0 : -(flux - lastPhi) / dt; lastPhi = flux;
-    hist.push([t, flux, emf]); while (hist.length && hist[0][0] < t - 6) hist.shift();
-    const c = S1.begin(), C = Theme.c, W = S1.w, H = S1.h, g = geo(), cy = H * 0.5;
-    if (mode === 'magnet') {
-      // coil
-      for (let k = 0; k < 12; k++) { const xx = g.cx - 40 + k * 7; c.beginPath(); c.ellipse(xx, cy, 5, 38, 0, 0, TAU); c.strokeStyle = C.orange; c.lineWidth = 2; c.stroke(); }
-      const mx = g.cx + x * g.sc; c.fillStyle = C.red; c.fillRect(mx, cy - 12, 60, 24); c.fillStyle = C.blue; c.fillRect(mx - 60, cy - 12, 60, 24);
-      rich(c, flip > 0 ? 'N' : 'S', mx + 30, cy, { align: 'center', size: 13, w: 800, color: C.paper2 }); rich(c, flip > 0 ? 'S' : 'N', mx - 30, cy, { align: 'center', size: 13, w: 800, color: C.paper2 });
-      const dxm = x - (mountInduction.px ?? x); mountInduction.px = x;
-      if (Math.abs(emf) > 1e-3 && Math.abs(dxm) > 1e-5) { const facing = x > 0 ? (flip > 0 ? 'S' : 'N') : (flip > 0 ? 'N' : 'S'), appr = dxm * x < 0, pole = appr ? facing : (facing === 'N' ? 'S' : 'N'); rich(c, `coil end facing the magnet becomes ${pole}: it ${appr ? 'repels the approaching' : 'attracts the retreating'} magnet — opposing the change (Lenz)`, g.cx, cy + 58, { align: 'center', size: 11.5, w: 600, color: C.green }); }
-      rich(c, auto ? 'magnet moving in and out automatically — or drag it' : 'drag the magnet through the coil', 12, 16, { size: 11, color: C.muted });
-    } else {
-      const ang = w * t, cx = g.cx; c.fillStyle = alpha(C.red, .85); c.fillRect(cx - 170, cy - 50, 40, 100); c.fillStyle = alpha(C.blue, .85); c.fillRect(cx + 130, cy - 50, 40, 100);
-      rich(c, 'N', cx - 150, cy, { align: 'center', size: 16, w: 800, color: C.paper2 }); rich(c, 'S', cx + 150, cy, { align: 'center', size: 16, w: 800, color: C.paper2 });
-      const hw = 90 * Math.abs(Math.cos(ang)); c.strokeStyle = C.orange; c.lineWidth = 4; c.strokeRect(cx - hw, cy - 42, 2 * hw, 84); line(c, [[cx, cy - 60], [cx, cy + 60]], { color: C.muted, width: 1, dash: [3, 3] });
-      rich(c, `coil angle ${fix((ang / DEG) % 360, 0)}°`, cx, cy + 66, { align: 'center', size: 11.5, color: C.muted });
+    if (auto) { ap += dt; mx = 0.46 + 0.34 * Math.sin(ap * 1.6); }
+    const link = N * B0 * A * frac(mx) * (flip ? -1 : 1);
+    const raw = -(link - lastLink) / Math.max(dt, 1e-3); lastLink = link; emf += (raw - emf) * Math.min(1, dt * 18);
+    needle += (clamp(emf / 0.8, -1, 1) - needle) * Math.min(1, dt * 10);
+    hist.push([t, link * 1e3, emf]); if (hist.length > 500) hist.shift();
+    const moving = Math.abs(emf) > 0.01;
+    if (frac(mx) > 0.9 && !moving && drag) { stillT += dt; if (stillT > 1.2) K.tick('still'); } else stillT = 0;
+    if (frac(mx) > 0.9) K.tick('full');
+    if (Math.abs(emf) > 0.5) K.tick('fast');
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const span = W * 0.9, cy = H * 0.42, cL = W * 0.05 + 0.55 * span, cR = W * 0.05 + 0.8 * span, ch = Math.min(H * 0.22, 70);
+    const mlen = Math.min(W * 0.3, 210); mx = Math.max(mx, (mlen + 4 - W * 0.05) / span); const lead = W * 0.05 + mx * span, mL = lead - mlen, mR = lead;
+    // coil back halves
+    for (let i = 0; i < 12; i++) { const x = cL + (i + 0.5) * (cR - cL) / 12; c.beginPath(); c.ellipse(x, cy, 7, ch, 0, Math.PI / 2, Math.PI * 1.5); c.strokeStyle = alpha('#b87333', 0.55); c.lineWidth = 3; c.stroke(); }
+    // magnet
+    const nRight = !flip;
+    c.fillStyle = nRight ? '#3f6fd8' : '#d94c4c'; rrect(c, mL, cy - 18, mlen / 2, 36, 6); c.fill(); c.fillStyle = nRight ? '#d94c4c' : '#3f6fd8'; rrect(c, mL + mlen / 2, cy - 18, mlen / 2, 36, 6); c.fill();
+    rich(c, nRight ? 'S' : 'N', mL + mlen * 0.25, cy, { align: 'center', size: 16, w: 900, color: '#fff' }); rich(c, nRight ? 'N' : 'S', mL + mlen * 0.75, cy, { align: 'center', size: 16, w: 900, color: '#fff' });
+    if (!drag && !auto) rich(c, '⇆ drag the magnet', mL + mlen / 2, cy - 32, { align: 'center', size: 11, w: 700, color: C.ink2 });
+    // field lines from the N end
+    for (const s of [-1, 1]) for (let k = 1; k <= 2; k++) { c.beginPath(); c.moveTo(mR, cy + s * 8 * k); c.bezierCurveTo(mR + 60 * k, cy + s * 50 * k, mL - 60 * k, cy + s * 50 * k, mL, cy + s * 8 * k); c.strokeStyle = alpha(C.violet, 0.25); c.lineWidth = 1.2; c.stroke(); }
+    // coil front halves
+    for (let i = 0; i < 12; i++) { const x = cL + (i + 0.5) * (cR - cL) / 12; c.beginPath(); c.ellipse(x, cy, 7, ch, 0, -Math.PI / 2, Math.PI / 2); c.strokeStyle = '#b87333'; c.lineWidth = 3.4; c.stroke(); }
+    rich(c, `${N} turns · A = ${A * 1e4} cm²`, (cL + cR) / 2, cy + ch + 16, { align: 'center', size: 11, color: C.muted });
+    // induced pole at the coil's left face (Lenz)
+    if (moving) {
+      const approaching = emf * (flip ? -1 : 1) < 0; // flux magnitude increasing
+      const facing = nRight ? 'N' : 'S', ind = approaching ? facing : (facing === 'N' ? 'S' : 'N');
+      rich(c, ind, cL - 14, cy - ch - 6, { align: 'center', size: 18, w: 900, color: ind === 'N' ? C.red : C.blue, bg: alpha(C.paper2, 0.9) });
+      rich(c, approaching ? 'induced pole repels the magnet' : 'induced pole attracts it back', cL - 14, cy - ch - 26, { align: 'center', size: 10.5, w: 700, color: C.ink2, bg: alpha(C.paper2, 0.85) });
+      if (approaching && Math.abs(emf) > 0.05 && drag) { K.tick('in'); K.tick('work'); }
+      if (!approaching && Math.abs(emf) > 0.05 && drag) K.tick('out');
     }
-    // galvanometer
-    const gx = W < 560 ? W - 52 : W * 0.86, gy = W < 560 ? 70 : H * 0.55, gr = W < 560 ? 32 : 40; c.beginPath(); c.arc(gx, gy, gr, Math.PI, TAU); c.strokeStyle = C.ink2; c.lineWidth = 2; c.stroke();
-    const emax = mode === 'magnet' ? N * 2e-4 * 6 : N * Bg * A * w, na = clamp(emf / emax, -1, 1) * 1.3; line(c, [[gx, gy], [gx + Math.sin(na) * gr * 0.9, gy - Math.cos(na) * gr * 0.9]], { color: C.red, width: 2.4 });
-    rich(c, `${fix(emf * 1000, 1)} mV`, gx, gy + 16, { align: 'center', size: 12, mono: true, w: 600 });
-    S2.begin(); const t0 = t - 6;
-    const fm = Math.max(1e-6, ...hist.map(h => Math.abs(h[1]))) * 1.2, em = Math.max(1e-6, ...hist.map(h => Math.abs(h[2]))) * 1.2;
-    const p1 = new Plot(S2, { rect: { x: 0, y: 0, w: S2.w, h: S2.h / 2 }, ylabel: '*N*Φ / Wb-turns', xmin: t0, xmax: t, ymin: -fm, ymax: fm, pad: { l: 58, r: 12, t: 12, b: 22 }, title: 'flux linkage' });
-    const p2 = new Plot(S2, { rect: { x: 0, y: S2.h / 2, w: S2.w, h: S2.h / 2 }, ylabel: 'emf / mV', xlabel: 'time *t* / s', xmin: t0, xmax: t, ymin: -em * 1000, ymax: em * 1000, pad: { l: 58, r: 12, t: 12, b: 34 }, title: 'induced emf = −gradient of flux linkage' });
-    p1.axes(); p1.curve(hist.map(h => [h[0], h[1]]), { color: C.violet, width: 2.2 }); p2.axes(); p2.curve(hist.map(h => [h[0], h[2] * 1000]), { color: C.red, width: 2.2 });
-    ro.set('fl', `${sci(flux, 3)} Wb`); ro.set('e', `${fix(emf * 1000, 2)} mV`); ro.set('pk', mode === 'rotate' ? `${fix(N * Bg * A * w * 1000, 2)} mV = BANω` : '—');
-  }, [S1, S2]);
-  const g = Group(P.side, 'Experiment');
-  Seg(g, { options: [['magnet', 'Magnet & coil'], ['rotate', 'Rotating coil (a.c. generator)']], value: mode, wrap: true, onchange: v => { mode = v; hist = []; lastPhi = null; gm.hidden = v !== 'magnet'; gr2.hidden = v !== 'rotate'; } });
-  Slider(g, { id: 'in-N', label: 'Turns <i>N</i>', min: 20, max: 500, step: 10, value: N, fmt: v => fix(v, 0), oninput: v => { N = v; lastPhi = null; } });
-  const gm = el('div', { class: 'grp' }); g.append(gm);
-  const b = Btns(gm); Btn(b, 'Auto motion', () => auto = !auto, 'pri'); Btn(b, 'Flip magnet', () => { flip = -flip; lastPhi = null; });
-  const gr2 = el('div', { class: 'grp' }); gr2.hidden = true; g.append(gr2);
-  Slider(gr2, { id: 'in-w', label: 'Angular speed <i>ω</i>', min: 0.5, max: 10, step: 0.5, value: w, unit: 'rad s⁻¹', fmt: v => fix(v, 1), oninput: v => { w = v; lastPhi = null; } });
-  Slider(gr2, { id: 'in-B', label: 'Flux density <i>B</i>', min: 0.02, max: 0.5, step: 0.01, value: Bg, unit: 'T', fmt: v => fix(v, 2), oninput: v => { Bg = v; lastPhi = null; } });
-  const ro = Readout(Group(P.side, 'Now'), [['fl', 'Flux linkage <i>N</i>Φ'], ['e', 'Induced emf', 'hl'], ['pk', 'Peak emf']]);
-  Note(P.side, 'The emf depends on the <b>rate of change</b> of flux linkage, not the flux itself: it is biggest where the flux graph is steepest. Move faster or add turns for a bigger emf.');
-  EqCard(P.below, 'Induction (5.5.3–5.5.4)', [['\\Phi = BA', 'weber, Wb'], ['\\text{flux linkage} = N\\Phi', ''], ['E = -\\frac{\\Delta(N\\Phi)}{\\Delta t}', 'Faraday + Lenz'], ['E = BAN\\omega\\sin\\omega t', 'rotating coil']]);
-  Card(P.below, 'Laws', list(['<b>Magnetic flux</b> Φ = BA, where A is the area perpendicular to B. 1 Wb = 1 T m².', '<b>Faraday’s law:</b> the induced emf is proportional to the rate of change of magnetic flux linkage.', '<b>Lenz’s law:</b> the direction of the induced emf (current) is such as to oppose the change producing it — a consequence of conservation of energy.', 'Pushing a magnet in makes the near end of the coil the same pole (repelling); pulling it out makes it the opposite pole (attracting).']));
-  Drill(P.below, { title: 'Induction drill', gens: [
-    () => { const B2 = +rand(0.05, 1).toFixed(2), a = +rand(1, 50).toFixed(1), N2 = randi(10, 500); return { q: `A coil of <b>${N2}</b> turns and area <b>${a} cm²</b> is perpendicular to a field of <b>${B2} T</b>. Find the flux linkage.`, a: N2 * B2 * a * 1e-4, unit: 'Wb turns', steps: [`Φ = BA = ${B2} × ${a}×10⁻⁴ = ${sci(B2 * a * 1e-4, 3)} Wb`, `NΦ = ${sci(N2 * B2 * a * 1e-4, 3)} Wb turns`] }; },
-    () => { const N2 = randi(50, 800), dphi = +rand(0.5, 20).toFixed(1), dt = +rand(0.05, 2).toFixed(2); return { q: `The flux through a <b>${N2}</b>-turn coil changes by <b>${dphi} mWb</b> in <b>${dt} s</b>. Find the average induced emf.`, a: N2 * dphi / 1000 / dt, unit: 'V', steps: ['E = NΔΦ/Δt', `= ${N2} × ${dphi}×10⁻³ / ${dt} = ${fix(N2 * dphi / 1000 / dt, 3)} V`] }; },
-    () => { const N2 = randi(50, 500), B2 = +rand(0.05, 0.5).toFixed(2), a = +rand(0.002, 0.05).toFixed(3), f = randi(10, 60); return { q: `A generator coil has <b>${N2}</b> turns of area <b>${a} m²</b>, rotating at <b>${f} Hz</b> in <b>${B2} T</b>. Find the peak emf.`, a: B2 * a * N2 * TAU * f, unit: 'V', steps: ['E₀ = BANω, ω = 2πf', `= ${B2} × ${a} × ${N2} × 2π × ${f} = ${fix(B2 * a * N2 * TAU * f, 2)} V`] }; },
+    // galvanometer below the coil
+    const gx = narrow ? W * 0.5 : (cL + cR) / 2, gy = H * 0.86, gr = Math.min(42, H * 0.12);
+    line(c, [[cL, cy + ch * 0.7], [cL - 10, gy], [gx - gr, gy]], { color: alpha(C.ink2, 0.6), width: 1.6 }); line(c, [[cR, cy + ch * 0.7], [cR + 10, gy], [gx + gr, gy]], { color: alpha(C.ink2, 0.6), width: 1.6 });
+    c.beginPath(); c.arc(gx, gy, gr, Math.PI, 0); c.closePath(); c.fillStyle = C.paper2; c.fill(); c.strokeStyle = C.ink; c.lineWidth = 2; c.stroke();
+    for (let k = -4; k <= 4; k++) { const an = -Math.PI / 2 + k * 0.3; line(c, [[gx + Math.cos(an) * gr * 0.78, gy + Math.sin(an) * gr * 0.78], [gx + Math.cos(an) * gr * 0.92, gy + Math.sin(an) * gr * 0.92]], { color: C.ink2, width: 1 }); }
+    const na = -Math.PI / 2 + needle * 1.2; line(c, [[gx, gy], [gx + Math.cos(na) * gr * 0.85, gy + Math.sin(na) * gr * 0.85]], { color: C.red, width: 2.4 }); dot(c, gx, gy, 3, C.ink);
+    rich(c, `emf = ${fix(emf, 3)} V`, gx, gy - gr - 14, { align: 'center', size: 12, w: 800, mono: true, color: C.red, bg: alpha(C.paper2, 0.85) });
+    G0 = { mL, mR, cy, cL, cR, ch, gx, gy, span };
+    // trace: flux linkage and emf
+    S2.begin(); const t0 = Math.max(0, t - 8), lmax = N * B0 * A * 1.05;
+    const p2 = new Plot(S2, { xmin: t0, xmax: t0 + 8, ymin: -1, ymax: 1, xlabel: 'time / s', ylabel: 'emf / V', pad: { l: 52, r: 14, t: 10, b: 36 } }); p2.axes(); p2.hline(0, {});
+    p2.curve(hist.map(p => [p[0], p[1] / 1e3 / lmax]), { color: C.violet, width: 2, dash: [5, 3] }); p2.curve(hist.map(p => [p[0], clamp(p[2], -1, 1)]), { color: C.red, width: 2.2 });
+    p2.label(t0 + 0.15, 0.82, '— emf   - - flux linkage NΦ (scaled): emf = −gradient of NΦ', { size: 11, w: 600, color: C.ink2 });
+    ro.set('phi', `${sci(B0 * A * frac(mx), 3)} Wb`); ro.set('link', `${sci(Math.abs(link), 3)} Wb-turns`); ro.set('emf', `${fix(emf, 3)} V`);
+  }, [S, S2]);
+  const g = Group(P.side, 'Coil and magnet');
+  Slider(g, { id: 'in-n', label: 'Turns <i>N</i>', min: 50, max: 400, step: 50, value: N, fmt: v => fix(v, 0), oninput: v => { N = v; K.show('link'); if (v === 400) K.tick('turns'); } });
+  Switch(g, { label: 'Flip the magnet (S end leading)', value: false, onchange: v => { flip = v; K.show('lenz'); } });
+  Switch(g, { label: 'Move it automatically', value: false, onchange: v => { auto = v; ap = 0; K.show('faraday'); } });
+  const ro = Readout(Group(P.side, 'Induction'), [['phi', 'Flux Φ = <i>BA</i> through one turn'], ['link', 'Flux linkage <i>N</i>Φ'], ['emf', 'Induced emf', 'hl']]);
+  K.panel('Tap the magnet, coil or meter');
+  K.tiles('5.5.3–5.5.4 · Flux, Faraday and Lenz', `<div class="eqs" style="margin-top:10px">${[['\\Phi = BA', 'Wb'], ['\\text{flux linkage} = N\\Phi', 'Wb-turns'], ['E = -\\frac{\\Delta(N\\Phi)}{\\Delta t}', 'Faraday + Lenz']].map(([a, b]) => `<div class="eqrow"><span>${T(a)}</span><small>${b}</small></div>`).join('')}</div>`);
+  Drill(P.below, { title: 'Induction drill', cls: 'wide', gens: [
+    () => { const B = +rand(0.05, 0.6).toFixed(2), a = randi(4, 60); return { q: `A coil of area <b>${a} cm²</b> is at right angles to a field of <b>${B} T</b>. Find the flux through it.`, a: B * a * 1e-4, unit: 'Wb', steps: [`A = ${a}×10⁻⁴ m²`, `Φ = BA = ${sci(B * a * 1e-4, 3)} Wb`] }; },
+    () => { const N = randi(1, 8) * 50, B = +rand(0.05, 0.5).toFixed(2), a = randi(5, 40), tt = +rand(0.05, 0.5).toFixed(2); const E = N * B * a * 1e-4 / tt; return { q: `A <b>${N}</b>-turn coil of area <b>${a} cm²</b> is in a field of <b>${B} T</b>. The field falls to zero in <b>${tt} s</b>. Find the average induced emf.`, a: E, unit: 'V', steps: [`Δ(NΦ) = NBA = ${N} × ${B} × ${a}×10⁻⁴ = ${sci(N * B * a * 1e-4, 3)} Wb-turns`, `E = Δ(NΦ)/Δt = ${num(E, 3)} V`] }; },
+    () => ({ q: 'State Lenz’s law.', options: ['The induced current flows so as to oppose the change producing it', 'The induced emf equals the rate of change of flux linkage', 'The induced current is proportional to the flux', 'The induced emf opposes the current in the coil'], correct: 0, why: 'Faraday gives the size; Lenz gives the direction.' }),
+    () => ({ q: 'A magnet rests inside a coil. The induced emf is…', options: ['zero, because the flux linkage is not changing', 'a maximum, because the flux is biggest', 'half the maximum', 'equal to NΦ'], correct: 0, why: 'emf depends on the rate of change of flux linkage.' }),
+    () => ({ q: 'Lenz’s law is a consequence of the conservation of…', options: ['energy', 'charge', 'momentum', 'flux'], correct: 0, why: 'Work must be done against the opposing force to produce the electrical energy.' }),
   ] });
 }
 
-/* ---------- Lab C: transformers & transmission ---------- */
+const XTERMS = {
+  how: ['How a transformer works', 'An <b>a.c.</b> in the primary makes a <b>changing magnetic flux</b> in the soft-iron core. The core links this flux to the secondary, inducing an alternating emf there (Faraday).'],
+  ratio: ['Turns ratio', 'For an ideal transformer <b>Vs/Vp = Ns/Np</b>. Step-up: Ns > Np. Step-down: Ns < Np.'],
+  ideal: ['Ideal transformer', '100% efficient: power in = power out, <b>VpIp = VsIs</b>. Stepping the voltage up steps the current down by the same factor.'],
+  dc: ['Why it needs a.c.', 'A steady d.c. gives a <b>constant flux</b>: no change, so no induced emf in the secondary.'],
+  losses: ['Energy losses', '<b>Eddy currents</b> in the core (cut by a <b>laminated</b> core); <b>I²R heating</b> of the coils (thick copper wire); <b>hysteresis</b> in the core (soft iron); <b>flux leakage</b> (wind the coils on top of each other).'],
+  grid: ['Transmission at high voltage', 'For a given power P = VI, a <b>high voltage means a small current</b>. The power lost in the cables is <b>I²R</b>, so stepping up to 400 kV cuts the loss enormously.'],
+};
+const XMISSIONS = [
+  ['up', 'Make a <b>step-up</b> transformer', 'ratio'],
+  ['x4', 'Np = 100, Ns = 400: check Vs = <b>4 × Vp</b>', 'ratio'],
+  ['dc', 'Switch the supply to <b>d.c.</b>: the output dies', 'dc'],
+  ['ideal', 'Check <b>VpIp = VsIs</b> in the ideal transformer', 'ideal'],
+  ['lam', 'Use a <b>solid</b> core, then a <b>laminated</b> one', 'losses'],
+  ['low', 'Transmit at <b>25 kV</b>: watch the cables glow', 'grid'],
+  ['400', 'Transmit at <b>400 kV</b>: losses under 1%', 'grid'],
+];
 function mountTransformer(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 460, mobileAspect: 1.05 });
-  let Np = 100, Ns = 2000, Vp = 25000, Pw = 50e6, Rline = 10, t = 0;
+  const S = L.stage(P.stageBox, { aspect: 1.95, minH: 320, maxH: 470, mobileAspect: 0.95 });
+  const S2 = a2trace(L, P);
+  let Np = 200, Ns = 100, Vp = 230, ac = true, lam = true, ideal = true, Vline = 100e3, Pw = 100e6, Rc = 2, ph = 0, solidSeen = false;
+  const K = A2Kit(P, { key: 'a2-transformer', terms: XTERMS, missions: XMISSIONS, first: 'how' });
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (y > g.split) return 'grid'; if (x > g.cx0 && x < g.cx1 && y > g.cy0 && y < g.cy1) { if (x < g.pX + 22 && x > g.pX - 22) return 'pri'; if (x < g.sX + 22 && x > g.sX - 22) return 'sec'; return 'core'; } return 'how'; },
+    down: k2 => { K.show({ grid: 'grid', pri: 'how', sec: 'ratio', core: 'losses', how: 'how' }[k2]); },
+  });
   L.loop(dt => {
-    t += dt;
-    const c = S.begin(), C = Theme.c, W = S.w, H = S.h;
-    const Vs = Vp * Ns / Np, I = Pw / Vs, loss = I * I * Rline, eff = 1 - loss / Pw;
-    // transformer core
-    const cx = W * 0.25, cy = H * 0.38, cw = Math.min(170, W * 0.24), ch = H * 0.46;
-    c.strokeStyle = C.ink2; c.lineWidth = 14; c.strokeRect(cx - cw / 2, cy - ch / 2, cw, ch); c.lineWidth = 1;
-    const coil = (x, n, col) => { const k = clamp(Math.round(n / 100), 2, 18); for (let i = 0; i < k; i++) { const y = cy - ch / 2 + 12 + i * (ch - 24) / (k - 1 || 1); c.beginPath(); c.ellipse(x, y, 14, 4, 0, 0, TAU); c.strokeStyle = col; c.lineWidth = 2; c.stroke(); } };
-    coil(cx - cw / 2, Np, C.blue); coil(cx + cw / 2, Ns, C.red);
-    rich(c, `${Np} turns`, cx - cw / 2, cy + ch / 2 + 18, { align: 'center', size: 11.5, color: C.blue, w: 600 }); rich(c, `${Ns} turns`, cx + cw / 2, cy + ch / 2 + 18, { align: 'center', size: 11.5, color: C.red, w: 600 });
-    rich(c, `${num(Vp / 1000, 3)} kV in`, cx - cw / 2 - 20, cy, { align: 'right', size: 12.5, w: 700, color: C.blue }); rich(c, Ns > Np ? 'STEP-UP' : Ns < Np ? 'STEP-DOWN' : 'isolating', cx, cy - ch / 2 - 18, { align: 'center', size: 12, w: 800, color: C.ink2 });
-    // transmission line with pylons
-    const lx0 = cx + cw / 2 + 30, lx1 = W - 30, ly = cy - ch / 4;
-    for (let k = 0; k < 4; k++) { const px = lx0 + (k + 0.5) * (lx1 - lx0) / 4; line(c, [[px, ly - 10], [px - 14, ly + 90], [px + 14, ly + 90], [px, ly - 10]], { color: C.ink2, width: 1.5 }); line(c, [[px - 16, ly], [px + 16, ly]], { color: C.ink2, width: 1.5 }); }
-    const pts = []; for (let x = lx0; x <= lx1; x += 6) { const k = ((x - lx0) / ((lx1 - lx0) / 4)) % 1; pts.push([x, ly + 14 * Math.sin(k * Math.PI)]); } line(c, pts, { color: C.orange, width: 2.2 });
-    flowDots(c, pts, t * 0.02 * Math.min(4, I / 400), 20, alpha(C.red, clamp(loss / Pw * 8, 0.2, 1)), 3);
-    rich(c, `line: ${num(Vs / 1000, 3)} kV, ${num(I, 3)} A`, (lx0 + lx1) / 2, ly - 30, { align: 'center', size: 13, w: 700, color: C.ink });
-    rich(c, `heat lost in cables *I*²*R* = ${num(loss / 1e6, 3)} MW (${fix(loss / Pw * 100, 2)}%)`, (lx0 + lx1) / 2, H - 20, { align: 'center', size: 13, w: 700, color: loss / Pw > 0.1 ? C.red : C.green });
-    ro.set('Vs', `${num(Vs / 1000, 4)} kV`); ro.set('I', `${num(I, 4)} A`); ro.set('loss', `${num(loss / 1e6, 4)} MW`); ro.set('eff', `${fix(eff * 100, 2)}%`); ro.set('Ip', `${num(Pw / Vp, 4)} A`);
-  }, [S]);
+    ph += dt * (ac ? 1 : 0);
+    const eff = ideal ? 1 : lam ? 0.95 : 0.78;
+    const Vs = ac ? Vp * Ns / Np : 0, Rload = 50, Is = Vs / Rload, Ip = ac ? Vs * Is / (eff * Vp) : Vp / 2;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const split = H * 0.56;
+    // ---- transformer ----
+    const cx0 = W * (narrow ? 0.31 : 0.22), cx1 = W * (narrow ? 0.69 : 0.62), cy0 = H * 0.08, cy1 = split - 26, tw = Math.min(30, (cx1 - cx0) * 0.1);
+    c.fillStyle = alpha(C.ink2, lam ? 0.28 : 0.4); c.fillRect(cx0, cy0, cx1 - cx0, cy1 - cy0); c.fillStyle = C.paper; c.fillRect(cx0 + tw, cy0 + tw, cx1 - cx0 - 2 * tw, cy1 - cy0 - 2 * tw);
+    if (lam) { c.strokeStyle = alpha(C.paper, 0.9); c.lineWidth = 1; for (let y = cy0 + 3; y < cy1; y += 4) { c.beginPath(); c.moveTo(cx0, y); c.lineTo(cx0 + tw, y); c.moveTo(cx1 - tw, y); c.lineTo(cx1, y); c.stroke(); } }
+    // flux arrows circulating in the core
+    if (ac) { const amp = Math.sin(ph * 4); const pts = [[cx0 + tw / 2, cy1 - tw / 2], [cx0 + tw / 2, cy0 + tw / 2], [cx1 - tw / 2, cy0 + tw / 2], [cx1 - tw / 2, cy1 - tw / 2], [cx0 + tw / 2, cy1 - tw / 2]]; flowDots(c, amp > 0 ? pts : pts.slice().reverse(), ph * 0.4, 14, alpha(C.violet, 0.4 + 0.5 * Math.abs(amp)), 2.6); }
+    else rich(c, 'd.c.: constant flux, no change', (cx0 + cx1) / 2, cy0 + 14, { align: 'center', size: 11, w: 700, color: C.red });
+    if (!lam && ac) { for (let i = 0; i < 6; i++) { const yy = cy0 + (cy1 - cy0) * (i + 0.5) / 6; c.beginPath(); c.ellipse(cx0 + tw / 2, yy, tw * 0.3, (cy1 - cy0) / 16, 0, 0, TAU); c.strokeStyle = alpha(C.red, 0.6); c.lineWidth = 1.4; c.stroke(); } rich(c, 'eddy currents heat the solid core', cx0 - 4, cy1 + 12, { size: 10.5, w: 700, color: C.red }); }
+    const coil = (x, n, col) => { const k = clamp(Math.round(n / 25), 2, 22), hh = (cy1 - cy0 - 2 * tw) * 0.9, y0 = cy0 + tw + (cy1 - cy0 - 2 * tw - hh) / 2; for (let i = 0; i < k; i++) { const y = y0 + (i + 0.5) * hh / k; c.beginPath(); c.ellipse(x, y, tw * 0.95, Math.max(2, hh / k * 0.42), 0, 0, TAU); c.strokeStyle = col; c.lineWidth = 2.2; c.stroke(); } };
+    const pX = cx0 + tw / 2, sX = cx1 - tw / 2; coil(pX, Np, '#b87333'); coil(sX, Ns, '#b87333');
+    rich(c, `Np = ${Np}`, pX, cy1 + (lam ? 12 : 26), { align: 'center', size: 11.5, w: 700, color: C.ink }); rich(c, `Ns = ${Ns}`, sX, cy1 + 12, { align: 'center', size: 11.5, w: 700, color: C.ink });
+    rich(c, `Vp = ${fix(Vp, 0)} V ${ac ? 'a.c.' : 'd.c.'}`, cx0 - tw * 0.6 - 6, (cy0 + cy1) / 2 - 10, { align: 'right', size: 12, w: 800, color: C.orange }); rich(c, `Ip = ${num(Ip, 3)} A`, cx0 - tw * 0.6 - 6, (cy0 + cy1) / 2 + 10, { align: 'right', size: 11.5, mono: true, color: C.orange });
+    rich(c, `Vs = ${num(Vs, 3)} V`, cx1 + tw * 0.6 + 6, (cy0 + cy1) / 2 - 10, { size: 12, w: 800, color: Vs > 0 ? C.green : C.red }); rich(c, `Is = ${num(Is, 3)} A`, cx1 + tw * 0.6 + 6, (cy0 + cy1) / 2 + 10, { size: 11.5, mono: true, color: C.green });
+    rich(c, Ns > Np ? 'STEP-UP' : Ns < Np ? 'STEP-DOWN' : '1 : 1', (cx0 + cx1) / 2, (cy0 + cy1) / 2, { align: 'center', size: narrow ? 11 : 14, w: 900, color: C.violet });
+    G0 = { split, cx0, cx1, cy0, cy1, pX, sX };
+    // ---- grid ----
+    const I = Pw / Vline, Ploss = I * I * Rc, frac = Ploss / Pw;
+    const gy = split + (H - split) * 0.5, x0 = W * 0.06, x1 = W * 0.94;
+    line(c, [[0, split], [W, split]], { color: alpha(C.ink2, 0.15), width: 1 });
+    rrect(c, x0, gy - 16, 46, 32, 6); c.fillStyle = alpha(C.ink2, 0.2); c.fill(); rich(c, 'power station', x0 + 23, gy + 28, { align: 'center', size: 10.5, color: C.muted }); rich(c, '25 kV', x0 + 23, gy, { align: 'center', size: 10, w: 700, color: C.ink });
+    const tu = x0 + 70, td = x1 - 70; rich(c, '↑', tu, gy, { align: 'center', size: 18, w: 900, color: C.violet }); rich(c, '↓', td, gy, { align: 'center', size: 18, w: 900, color: C.violet });
+    const glow = clamp(frac * 4, 0, 1); line(c, [[tu + 12, gy - 6], [td - 12, gy - 6]], { color: `rgb(${Math.round(120 + 135 * glow)},${Math.round(130 - 80 * glow)},${Math.round(150 - 110 * glow)})`, width: 3 + glow * 4 }); line(c, [[tu + 12, gy + 6], [td - 12, gy + 6]], { color: `rgb(${Math.round(120 + 135 * glow)},${Math.round(130 - 80 * glow)},${Math.round(150 - 110 * glow)})`, width: 3 + glow * 4 });
+    flowDots(c, [[tu + 12, gy - 6], [td - 12, gy - 6]], ph * clamp(I / 2000, 0.05, 3), 16, '#fff', 1.6);
+    rich(c, `${fix(Vline / 1e3, 0)} kV · I = ${num(I, 3)} A · loss I²R = ${num(Ploss / 1e6, 3)} MW (${fix(frac * 100, frac < 0.01 ? 2 : 1)}%)`, W / 2, gy - 22, { align: 'center', size: 12, w: 700, color: frac > 0.05 ? C.red : C.green, bg: alpha(C.paper2, 0.85) });
+    rrect(c, x1 - 46, gy - 16, 46, 32, 6); c.fillStyle = alpha(C.green, 0.2); c.fill(); rich(c, 'town 230 V', x1 - 23, gy + 28, { align: 'center', size: 10.5, color: C.muted });
+    // missions
+    if (Ns > Np && ac) K.tick('up');
+    if (Np === 100 && Ns === 400 && ac) K.tick('x4');
+    if (!ac) K.tick('dc');
+    if (!lam) solidSeen = true; if (solidSeen && lam) K.tick('lam');
+    if (Vline <= 25e3) K.tick('low');
+    if (Vline >= 400e3 && frac < 0.01) K.tick('400');
+    // trace: loss against transmission voltage
+    S2.begin(); const pl = new Plot(S2, { xmin: 0, xmax: 400, ymin: 0, ymax: 100, xlabel: 'transmission voltage / kV', ylabel: 'loss / %', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.curve(v => (v > 1 ? Math.min(100, (Pw / (v * 1e3)) ** 2 * Rc / Pw * 100) : NaN), { color: C.red, width: 2 }); pl.dots([[Vline / 1e3, Math.min(100, frac * 100)]], { r: 5, color: C.ink });
+    pl.label(150, 70, 'loss = (*P*/*V*)²*R*: ∝ 1/*V*²', { size: 12, w: 700, color: C.ink2 });
+    ro.set('Vs', `${num(Vs, 3)} V`); ro.set('pw', `${num(Vp * Ip, 3)} W in · ${num(Vs * Is, 3)} W out`); ro.set('eff', `${fix(ac ? eff * 100 : 0, 0)}%`); ro.set('loss', `${fix(frac * 100, 2)}%`);
+  }, [S, S2]);
   const g = Group(P.side, 'Transformer');
-  Slider(g, { id: 'tf-Np', label: 'Primary turns <i>N</i>ₚ', min: 50, max: 2000, step: 50, value: Np, fmt: v => fix(v, 0), oninput: v => Np = v });
-  Slider(g, { id: 'tf-Ns', label: 'Secondary turns <i>N</i>ₛ', min: 50, max: 4000, step: 50, value: Ns, fmt: v => fix(v, 0), oninput: v => Ns = v });
-  Slider(g, { id: 'tf-Vp', label: 'Primary pd', min: 5, max: 50, step: 1, value: Vp / 1000, unit: 'kV', fmt: v => fix(v, 0), oninput: v => Vp = v * 1000 });
-  Slider(g, { id: 'tf-P', label: 'Power transmitted', min: 1, max: 200, step: 1, value: Pw / 1e6, unit: 'MW', fmt: v => fix(v, 0), oninput: v => Pw = v * 1e6 });
-  Slider(g, { id: 'tf-R', label: 'Cable resistance', min: 1, max: 50, step: 1, value: Rline, unit: 'Ω', fmt: v => fix(v, 0), oninput: v => Rline = v });
-  const ro = Readout(Group(P.side, 'Ideal transformer'), [['Vs', 'Secondary pd'], ['Ip', 'Primary current'], ['I', 'Line current'], ['loss', 'Power lost', 'hl'], ['eff', 'Transmission efficiency']]);
-  Note(P.side, 'For the same power, stepping the voltage up by 10× cuts the current by 10× and the <i>I</i>²<i>R</i> heating by <b>100×</b>. That is why the grid runs at hundreds of kV.');
-  EqCard(P.below, 'Transformers (5.5.5)', [['\\frac{V_s}{V_p} = \\frac{N_s}{N_p}', 'ideal'], ['V_pI_p = V_sI_s', '100% efficient'], ['P_{loss} = I^2R', 'in the cables']]);
-  Card(P.below, 'How transformers work & where energy goes', list(['An alternating current in the primary produces a changing flux in the soft-iron core; the changing flux linkage in the secondary induces an alternating emf (Faraday).', 'They only work with a.c. — steady d.c. gives no changing flux.', '<b>Eddy currents</b> induced in the core heat it: reduced by a <b>laminated</b> core (insulated sheets).', 'Resistance heating of the windings (use thick copper), hysteresis losses (soft iron), and flux leakage (wind the coils on top of each other).', 'Transmission: step up to high voltage at the power station, step down near homes for safety.']));
-  Drill(P.below, { title: 'Transformer drill', gens: [
-    () => { const Np2 = randi(100, 2000), Ns2 = randi(20, 5000), Vp2 = pick([12, 230, 400, 11000]); return { q: `An ideal transformer has <b>${Np2}</b> primary and <b>${Ns2}</b> secondary turns, with <b>${Vp2} V</b> across the primary. Find the secondary pd.`, a: Vp2 * Ns2 / Np2, unit: 'V', steps: ['Vs/Vp = Ns/Np', `Vs = ${Vp2} × ${Ns2}/${Np2} = ${fix(Vp2 * Ns2 / Np2, 2)} V`] }; },
-    () => { const P2 = randi(1, 100) * 1e6, V2 = pick([11e3, 33e3, 132e3, 275e3, 400e3]), R2 = randi(2, 30); const I = P2 / V2; return { q: `<b>${P2 / 1e6} MW</b> is transmitted at <b>${V2 / 1000} kV</b> through cables of total resistance <b>${R2} Ω</b>. Find the power lost.`, a: I * I * R2, unit: 'W', steps: [`I = P/V = ${fix(I, 2)} A`, `P_loss = I²R = ${sci(I * I * R2, 3)} W`] }; },
-    () => ({ q: 'Why is a transformer core laminated?', options: ['To reduce eddy currents and the heating they cause', 'To increase the flux leakage', 'To make it work with d.c.', 'To increase the number of turns'], correct: 0, why: 'Insulated laminations break up the eddy-current paths.' }),
+  Slider(g, { id: 'tr-p', label: 'Primary turns <i>N</i>p', min: 50, max: 1000, step: 50, value: Np, fmt: v => fix(v, 0), oninput: v => { Np = v; K.show('ratio'); } });
+  Slider(g, { id: 'tr-s', label: 'Secondary turns <i>N</i>s', min: 50, max: 1000, step: 50, value: Ns, fmt: v => fix(v, 0), oninput: v => { Ns = v; K.show('ratio'); if (ideal && ac) K.tick('ideal'); } });
+  Switch(g, { label: 'a.c. supply', value: true, onchange: v => { ac = v; K.show(v ? 'how' : 'dc'); } });
+  Switch(g, { label: 'Ideal (100% efficient)', value: true, onchange: v => { ideal = v; K.show(v ? 'ideal' : 'losses'); } });
+  Switch(g, { label: 'Laminated core', value: true, onchange: v => { lam = v; K.show('losses'); } });
+  const g2 = Group(P.side, 'National Grid: 100 MW through 2 Ω of cable');
+  Slider(g2, { id: 'tr-v', label: 'Transmission voltage', min: 25, max: 400, step: 25, value: Vline / 1e3, unit: 'kV', fmt: v => fix(v, 0), oninput: v => { Vline = v * 1e3; K.show('grid'); } });
+  const ro = Readout(Group(P.side, 'Readings'), [['Vs', '<i>V</i>s = <i>V</i>p<i>N</i>s/<i>N</i>p', 'hl'], ['pw', 'Power'], ['eff', 'Efficiency'], ['loss', 'Cable loss']]);
+  K.panel('Tap the core, a coil or the grid');
+  K.tiles('5.5.5 · Transformers and transmission', `<div class="eqs" style="margin-top:10px">${[['\\frac{V_s}{V_p} = \\frac{N_s}{N_p}', 'ideal'], ['V_pI_p = V_sI_s', 'ideal: power in = power out'], ['P_{loss} = I^2R', 'cables']].map(([a, b]) => `<div class="eqrow"><span>${T(a)}</span><small>${b}</small></div>`).join('')}</div>`);
+  Drill(P.below, { title: 'Transformer drill', cls: 'wide', gens: [
+    () => { const Np = randi(2, 20) * 50, Ns = randi(1, 40) * 25, Vp = pick([230, 120, 11000, 25000]); return { q: `An ideal transformer has <b>${Np}</b> primary turns and <b>${Ns}</b> secondary turns. The primary pd is <b>${Vp} V</b>. Find the secondary pd.`, a: Vp * Ns / Np, unit: 'V', steps: [`Vs = Vp × Ns/Np = ${Vp} × ${Ns}/${Np}`, `= ${num(Vp * Ns / Np, 3)} V`] }; },
+    () => { const Pw = randi(1, 9) * 100, V = pick([25, 132, 275, 400]), R = randi(2, 20); const I = Pw * 1e6 / (V * 1e3); return { q: `<b>${Pw} MW</b> is transmitted at <b>${V} kV</b> through cables of total resistance <b>${R} Ω</b>. Find the power lost.`, a: I * I * R, unit: 'W', steps: [`I = P/V = ${num(I, 3)} A`, `P_loss = I²R = ${sci(I * I * R, 3)} W`] }; },
+    () => ({ q: 'Why is the transformer core laminated?', options: ['To reduce eddy currents in the core', 'To increase the flux leakage', 'To reduce the resistance of the coils', 'So that it works with d.c.'], correct: 0, why: 'Insulated laminations break up the eddy-current paths.' }),
+    () => ({ q: 'Why will a transformer not work on a steady d.c. supply?', options: ['The flux in the core does not change, so no emf is induced', 'The core saturates', 'd.c. cannot pass through a coil', 'The turns ratio is undefined'], correct: 0, why: 'Induction needs a changing flux linkage.' }),
+    () => ({ q: 'Electricity is transmitted at high voltage because…', options: ['the current is smaller, so the I²R loss in the cables is smaller', 'high voltage travels faster', 'the cables have less resistance at high voltage', 'transformers only work at high voltage'], correct: 0, why: 'P = VI fixed: high V, small I; loss = I²R.' }),
+    () => ({ q: 'An ideal step-up transformer doubles the voltage. The current in the secondary is…', options: ['half the primary current', 'double the primary current', 'the same as the primary current', 'zero'], correct: 0, why: 'VpIp = VsIs.' }),
   ] });
 }
 
@@ -8380,9 +8992,9 @@ topic({
     ['5.5.5', 'describe the operation of an ideal transformer, recall and use Vs/Vp = Ns/Np, and explain energy losses and the transmission of electrical power', 'transformer'],
   ],
   labs: [
-    { id: 'motor', title: 'Force on a current', hint: 'F = BIl sin θ', spec: ['5.5.1', '5.5.2'], mount: mountMotor },
-    { id: 'induction', title: 'Electromagnetic induction', hint: 'Faraday & Lenz', spec: ['5.5.3', '5.5.4'], mount: mountInduction },
-    { id: 'transformer', title: 'Transformers & the grid', hint: 'I²R losses', spec: ['5.5.5'], mount: mountTransformer },
+    { id: 'motor', title: 'Force on a current', hint: 'F = BIl sin θ', spec: ['5.5.1', '5.5.2'], mount: mountMotor, noFill: true },
+    { id: 'induction', title: 'Electromagnetic induction', hint: 'Faraday & Lenz', spec: ['5.5.3', '5.5.4'], mount: mountInduction, noFill: true },
+    { id: 'transformer', title: 'Transformers & the grid', hint: 'I²R losses', spec: ['5.5.5'], mount: mountTransformer, noFill: true },
   ],
   equations: [['F = BIl\\sin\\theta', ''], ['\\Phi = BA', ''], ['E = -\\frac{\\Delta(N\\Phi)}{\\Delta t}', ''], ['\\frac{V_s}{V_p} = \\frac{N_s}{N_p}', '']],
   traps: ['Fleming’s <b>left</b> hand for motors (force), right-hand grip for field direction around a wire.', 'emf depends on the <b>rate of change</b> of flux linkage, not on the flux.', 'Area in cm² → m²: × 10⁻⁴.', 'Transformers need a.c.', 'Stepping up voltage steps down current (ideal: VpIp = VsIs).'],
@@ -8405,81 +9017,175 @@ topic({
 /* ================= 5.6 Deflection of charged particles ================= */
 (() => {
 const e = 1.6e-19, me = 9.11e-31, mp = 1.67e-27;
+const xmark = (c, x, y, r, col) => { c.strokeStyle = col; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(x - r * 0.6, y - r * 0.6); c.lineTo(x + r * 0.6, y + r * 0.6); c.moveTo(x - r * 0.6, y + r * 0.6); c.lineTo(x + r * 0.6, y - r * 0.6); c.stroke(); };
+const omark = (c, x, y, r, col) => { c.strokeStyle = col; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); dot(c, x, y, r * 0.3, col); };
 
 /* ---------- Lab A: electron beam in E and B fields ---------- */
+const DTERMS = {
+  qE: ['Force in a uniform E field', 'F = qE = qV/d, the same everywhere between the plates. Positive charges are pushed <b>along</b> the field (towards −), negative charges <b>against</b> it.'],
+  para: ['A parabolic path', 'Like a projectile: the velocity <b>along the plates is constant</b>; across the plates there is a <b>constant acceleration</b> a = qE/m. So x = vt, y = ½at²: a parabola. After the plates it moves in a straight line.'],
+  time: ['Time in the field', 't = L/v. A faster particle spends <b>less time</b> between the plates, so it is deflected less: double v and the deflection falls to <b>¼</b>.'],
+  sel: ['Velocity selector', 'Crossed E and B fields at right angles to each other and to the beam. A particle goes <b>straight through</b> when the forces balance: <b>qE = Bqv</b>.'],
+  vEB: ['v = E/B', 'Only particles with speed <b>v = E/B</b> pass undeflected. Faster ones: the magnetic force Bqv wins. Slower ones: the electric force wins. It doesn’t depend on q or m.'],
+};
+const DMISSIONS = [
+  ['para', 'Switch on the plates: the beam bends in a <b>parabola</b>', 'para'],
+  ['hit', 'Turn the pd up until the beam <b>hits a plate</b>', 'qE'],
+  ['quarter', '<b>Double the speed</b>: the deflection on the screen falls to about ¼', 'time'],
+  ['pos', 'Fire <b>positrons</b>: they bend the other way', 'qE'],
+  ['sel', 'Add the B field and make the beam go <b>straight through</b>', 'sel'],
+  ['filter', 'With the selector balanced, change the speed: it’s <b>filtered out</b>', 'vEB'],
+];
 function mountBeam(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 460, mobileAspect: 1.05 });
-  let Va = 2000, Vd = 300, B = 0.6e-3, mode = 'E', t = 0;
-  const d = 0.05, Lp = 0.1; // plate separation, plate length (m)
+  const S = L.stage(P.stageBox, { aspect: 2.1, minH: 300, maxH: 440, mobileAspect: 1.15 });
+  const S2 = a2trace(L, P);
+  const Lp = 0.05, dP = 0.02, Dscr = 0.12;
+  let V = 0, v = 2e7, Bm = 0, pos = false, ph = 0, balancedAt = null, qRef = null;
+  const K = A2Kit(P, { key: 'a2-beam', terms: DTERMS, missions: DMISSIONS, first: 'qE' });
+  function path() {
+    const q = (pos ? 1 : -1) * e, E = V / dP, pts = [[0, 0]]; let x = 0, y = 0, vx = v, vy = 0, hit = false; const n = 300, dt = Lp / v / n;
+    // field: top plate +, E points down (−y); B into the page (−z): F = q(E + v × B)
+    for (let i = 0; i < n * 1.6 && x < Lp; i++) { const Fy = q * (-E) + q * (vx * Bm), Fx = q * (-vy * Bm); vx += Fx / me * dt; vy += Fy / me * dt; x += vx * dt; y += vy * dt; pts.push([x, y]); if (Math.abs(y) > dP / 2) { hit = true; break; } }
+    if (!hit) { const tt = Dscr / vx; x += Dscr; y += vy * tt; pts.push([x, y]); }
+    return { pts, hit, yScreen: hit ? null : y, vy };
+  }
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (x > g.X(0) && x < g.X(Lp) && Math.abs(y - g.cy) < g.sy * dP / 2 + 16) return Bm > 0 ? 'sel' : 'plates'; if (x > g.X(Lp)) return 'screen'; return 'gun'; },
+    down: k2 => K.show({ plates: 'qE', sel: 'sel', screen: 'para', gun: 'time' }[k2]),
+  });
   L.loop(dt => {
-    t += dt;
-    const v0 = Math.sqrt(2 * e * Va / me), E = mode === 'B' ? 0 : Vd / d, Bf = mode === 'E' ? 0 : B;
-    // integrate electron: q = −e; plates region x ∈ [0, Lp]; B region same
-    const pts = []; let x = -0.02, y = 0, vx = v0, vy = 0; const h = 2e-11;
-    for (let i = 0; i < 20000; i++) {
-      const inside = x >= 0 && x <= Lp;
-      let ax = 0, ay = 0;
-      if (inside) { ay += (-e) * (-E) / me; /* top plate +: field points down (−y), force on electron up (+y) */ /* B into page: v × B = (−vy B, vx B) */ ax += (-e) * (-vy * Bf) / me; ay += (-e) * (vx * Bf) / me; }
-      vx += ax * h; vy += ay * h; x += vx * h; y += vy * h;
-      if (i % 20 === 0) pts.push([x, y]);
-      if (x > 0.22 || x < -0.05 || Math.abs(y) > 0.06) break;
-      if (inside && Math.abs(y) >= d / 2) break;
-    }
-    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, sc = (W - 60) / 0.26, X = xx => 30 + (xx + 0.03) * sc, Y = yy => H / 2 - yy * sc;
+    ph += dt;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cy = H * 0.5;
+    const x0 = W * 0.16, sx = (W * 0.86 - x0) / (Lp + Dscr), sy = sx * 3; // vertical scale × 3
+    const X = m => x0 + m * sx, Y = m => cy - m * sy;
+    G0 = { X, cy, sy };
+    const p = path(), E = V / dP;
+    // gun
+    rrect(c, W * 0.02, cy - 16, x0 - W * 0.04, 32, 6); c.fillStyle = alpha(C.ink2, 0.25); c.fill(); rich(c, pos ? 'e⁺ source' : 'electron gun', W * 0.02, cy + 28, { size: 10.5, color: C.muted });
     // plates
-    if (mode !== 'B') { c.fillStyle = C.red; c.fillRect(X(0), Y(d / 2) - 6, Lp * sc, 6); c.fillStyle = C.blue; c.fillRect(X(0), Y(-d / 2), Lp * sc, 6); rich(c, `+${Vd} V`, X(Lp) + 6, Y(d / 2) - 3, { size: 11.5, w: 700, color: C.red }); rich(c, '0 V', X(Lp) + 6, Y(-d / 2) + 3, { size: 11.5, w: 700, color: C.blue }); }
-    if (mode !== 'E') { c.fillStyle = alpha(C.violet, .08); c.fillRect(X(0), Y(0.05), Lp * sc, 0.1 * sc); for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const xx = X(0) + (i + 0.5) * Lp * sc / 5, yy = Y(0.05) + (j + 0.5) * 0.1 * sc / 4; c.strokeStyle = alpha(C.violet, .6); c.lineWidth = 1.2; c.beginPath(); c.arc(xx, yy, 5, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(xx - 3, yy - 3); c.lineTo(xx + 3, yy + 3); c.moveTo(xx - 3, yy + 3); c.lineTo(xx + 3, yy - 3); c.stroke(); } rich(c, `*B* into page ${fix(B * 1000, 2)} mT`, X(Lp / 2), Y(0.05) - 10, { align: 'center', size: 11.5, color: C.violet }); }
+    c.fillStyle = C.red; c.fillRect(X(0), Y(dP / 2) - 7, Lp * sx, 7); c.fillStyle = C.blue; c.fillRect(X(0), Y(-dP / 2), Lp * sx, 7);
+    rich(c, `+${fix(V, 0)} V`, X(0), Y(dP / 2) - 18, { size: 11.5, w: 700, color: C.red }); rich(c, '0 V', X(0), Y(-dP / 2) + 20, { size: 11.5, w: 700, color: C.blue });
+    if (V > 0) for (let i = 0; i < 6; i++) { const x = X(Lp * (i + 0.5) / 6); arrow(c, x, Y(dP / 2) + 2, x, Y(-dP / 2) - 2, { color: alpha(C.orange, 0.45), width: 1.2, head: 7 }); }
+    if (Bm > 0) for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) xmark(c, X(Lp * (i + 0.5) / 5), Y(dP / 2 - dP * (j + 0.5) / 3), 4, alpha(C.violet, 0.75));
+    if (Bm > 0) rich(c, `B = ${fix(Bm * 1e3, 2)} mT into the page`, X(Lp / 2), Y(-dP / 2) + 40, { align: 'center', size: 11, w: 700, color: C.violet });
     // screen
-    c.fillStyle = alpha(C.green, .25); c.fillRect(X(0.2), Y(0.06), 8, 0.12 * sc); rich(c, 'screen', X(0.2) + 4, Y(0.06) - 8, { align: 'center', size: 11, color: C.muted });
-    c.fillStyle = C.ink2; c.fillRect(X(-0.03), Y(0.004), 16, 0.008 * sc); rich(c, `electron gun ${Va} V`, X(-0.03), Y(0.004) - 10, { size: 11, color: C.muted });
-    c.save(); c.shadowColor = C.cyan; c.shadowBlur = 8; line(c, pts.map(p => [X(p[0]), Y(p[1])]), { color: C.cyan, width: 2.4 }); c.restore();
-    const n = pts.length, ph = (t * 0.8) % 1; if (n) { const p = pts[Math.floor(ph * (n - 1))]; dot(c, X(p[0]), Y(p[1]), 4, C.cyan); }
-    const end = pts[pts.length - 1] || [0, 0], selV = E / (Bf || 1e-12);
-    rich(c, mode === 'E' ? 'uniform E field: constant force ⇒ parabolic path (like a projectile)' : mode === 'B' ? 'uniform B field: force ⊥ velocity ⇒ circular arc' : Math.abs(v0 - selV) / v0 < 0.02 ? `crossed fields BALANCED: v = E/B = ${sci(selV, 3)} m s⁻¹ passes straight through` : 'crossed fields: electric and magnetic forces unbalanced', W / 2, 20, { align: 'center', size: 12.5, w: 700, color: C.ink2 });
-    const yd = (e * E / me) * (Lp / v0) ** 2 / 2, r = Bf ? me * v0 / (e * Bf) : Infinity;
-    ro.set('v', `${sci(v0, 3)} m s⁻¹`); ro.set('E', mode === 'B' ? '—' : `${sci(E, 3)} V m⁻¹`); ro.set('y', mode === 'E' ? `${fix(Math.min(yd, d / 2) * 1000, 2)} mm` : '—'); ro.set('r', isFinite(r) ? `${fix(r * 100, 2)} cm` : '—'); ro.set('sel', mode === 'EB' ? `${sci(selV, 3)} m s⁻¹` : '—');
-  }, [S]);
-  const g = Group(P.side, 'Deflection tube');
-  Seg(g, { options: [['E', 'E field'], ['B', 'B field'], ['EB', 'Crossed E & B']], value: mode, onchange: v => mode = v });
-  Slider(g, { id: 'db-Va', label: 'Accelerating pd', min: 500, max: 5000, step: 50, value: Va, unit: 'V', fmt: v => fix(v, 0), oninput: v => Va = v });
-  Slider(g, { id: 'db-Vd', label: 'Deflecting pd', min: 0, max: 2000, step: 10, value: Vd, unit: 'V', fmt: v => fix(v, 0), oninput: v => Vd = v });
-  Slider(g, { id: 'db-B', label: 'Flux density <i>B</i>', min: 0, max: 3, step: 0.02, value: B * 1000, unit: 'mT', fmt: v => fix(v, 2), oninput: v => B = v / 1000 });
-  const ro = Readout(Group(P.side, 'Electron'), [['v', 'Speed √(2<i>eV</i>/<i>m</i>)'], ['E', 'Field <i>E</i> = <i>V</i>/<i>d</i>'], ['y', 'Deflection at plate exit'], ['r', 'Radius <i>mv</i>/<i>Be</i>', 'hl'], ['sel', 'Selected speed <i>E</i>/<i>B</i>']]);
-  Note(P.side, 'In the electric field the force is constant, so the horizontal velocity is unchanged and the path is a parabola. In the magnetic field the force is always perpendicular to the velocity, so the speed never changes and the path is a circle.');
-  EqCard(P.below, 'Charged particles in fields (5.6.1–5.6.3)', [['F = qE', 'electric, parallel to field'], ['F = Bqv', 'magnetic, ⊥ to v and B'], ['Bqv = \\frac{mv^2}{r} \\Rightarrow r = \\frac{mv}{Bq}', 'circular path'], ['qE = Bqv \\Rightarrow v = \\frac{E}{B}', 'velocity selector'], ['\\frac{1}{2}mv^2 = qV', 'accelerated from rest']]);
-  Card(P.below, 'Key points', list(['Electric field deflection: treat like a projectile — constant horizontal velocity, uniform acceleration <i>qE</i>/<i>m</i> across the field.', 'Magnetic force does <b>no work</b> (always ⊥ to motion): the kinetic energy stays constant.', 'Direction of magnetic force: Fleming’s left-hand rule with current = direction of <b>positive</b> charge flow — reverse it for electrons.', 'Faster or heavier particles make bigger circles; stronger fields or bigger charges make smaller ones.']));
-  Drill(P.below, { title: 'Deflection drill', gens: [
-    () => { const v = randi(1, 9) * 1e6, B2 = +rand(0.5, 5).toFixed(1); return { q: `An electron moving at <b>${sci(v, 1)} m s⁻¹</b> enters a uniform field of <b>${B2} mT</b> at right angles. Find the radius of its path.`, a: me * v / (e * B2 * 1e-3), unit: 'm', steps: ['r = mv/Be', `= 9.11×10⁻³¹ × ${sci(v, 1)} / (1.6×10⁻¹⁹ × ${B2}×10⁻³) = ${sci(me * v / (e * B2 * 1e-3), 3)} m`] }; },
-    () => { const E2 = randi(1, 50) * 1e3, B2 = +rand(0.5, 10).toFixed(1); return { q: `In a velocity selector <b>E = ${sci(E2, 2)} V m⁻¹</b> and <b>B = ${B2} mT</b>. What speed passes undeflected?`, a: E2 / (B2 * 1e-3), unit: 'm s⁻¹', steps: ['qE = Bqv ⇒ v = E/B', `= ${sci(E2, 2)}/${B2}×10⁻³ = ${sci(E2 / (B2 * 1e-3), 3)} m s⁻¹`] }; },
-    () => { const v = randi(1, 50) * 1e5, B2 = +rand(0.1, 1).toFixed(2); return { q: `Find the magnetic force on a proton moving at <b>${sci(v, 1)} m s⁻¹</b> perpendicular to a <b>${B2} T</b> field.`, a: B2 * e * v, unit: 'N', steps: ['F = Bqv', `= ${B2} × 1.6×10⁻¹⁹ × ${sci(v, 1)} = ${sci(B2 * e * v, 3)} N`] }; },
+    const scx = X(Lp + Dscr); line(c, [[scx, cy - H * 0.38], [scx, cy + H * 0.38]], { color: C.green, width: 5 }); rich(c, 'screen', scx, cy + H * 0.42, { align: 'center', size: 10.5, color: C.muted });
+    line(c, [[X(0), cy], [scx, cy]], { color: alpha(C.ink2, 0.2), width: 1, dash: [4, 5] });
+    // beam
+    const pts = p.pts.map(([a, b]) => [X(a), Y(b)]); line(c, [[x0, cy], ...pts], { color: pos ? alpha(C.red, 0.85) : alpha(C.cyan, 0.9), width: 2.2 });
+    flowDots(c, [[x0, cy], ...pts], ph * 0.8, 9, pos ? C.red : C.blue, 2.6);
+    if (!p.hit) { dot(c, scx, Y(p.yScreen), 7, alpha(C.green, 0.9)); rich(c, `${fix(p.yScreen * 1000, 1)} mm`, scx - 8, Y(p.yScreen) - 14, { align: 'right', size: 11.5, w: 700, color: C.green, bg: alpha(C.paper2, 0.85) }); }
+    else rich(c, 'beam hits the plate', X(Lp / 2), cy, { align: 'center', size: 12, w: 800, color: C.red, bg: alpha(C.paper2, 0.9) });
+    // force arrows on a particle half way through the plates
+    if (V > 0 || Bm > 0) { const k2 = Math.floor(pts.length * 0.5), [ax, ay] = pts[Math.min(k2, pts.length - 1)], q = pos ? 1 : -1, FE = q * -E * e, FB = q * v * Bm * e, s2 = 34 / Math.max(Math.abs(FE), Math.abs(FB), 1e-30); if (V > 0) arrow(c, ax, ay, ax, ay - FE * s2, { color: C.orange, width: 2.6, head: 9 }); if (Bm > 0) arrow(c, ax + 6, ay, ax + 6, ay - FB * s2, { color: C.violet, width: 2.6, head: 9 }); }
+    const bal = V > 0 && Bm > 0 && !p.hit && Math.abs(p.yScreen) < 0.0006;
+    rich(c, bal ? `straight through: qE = Bqv, v = E/B = ${sci(E / Bm, 3)} m s⁻¹` : V > 0 && Bm === 0 ? 'parabola between the plates, straight line after' : Bm > 0 && V === 0 ? 'magnetic force only' : V === 0 ? 'no field: straight line' : 'electric and magnetic forces unequal', W / 2, 18, { align: 'center', size: 13, w: 700, color: bal ? C.green : C.ink2 });
+    rich(c, 'vertical scale × 3', W - 10, H - 10, { align: 'right', size: 10, color: C.muted });
+    // missions
+    if (V > 0 && Bm === 0 && !p.hit) K.tick('para');
+    if (p.hit) K.tick('hit');
+    if (pos && V > 0) K.tick('pos');
+    if (bal) { K.tick('sel'); balancedAt = { E, B: Bm }; }
+    if (balancedAt && Bm === balancedAt.B && E === balancedAt.E && !bal && (p.hit || Math.abs(p.yScreen) > 0.002)) K.tick('filter');
+    // trace: vertical velocity against distance through the plates
+    S2.begin(); const vmax = Math.max(Math.abs(p.vy), v * 0.05) * 1.2;
+    const pl = new Plot(S2, { xmin: 0, xmax: (Lp + Dscr) * 100, ymin: -vmax / 1e6, ymax: vmax / 1e6, xlabel: 'distance from the start of the plates / cm', ylabel: '*v*ᵧ / 10⁶ m s⁻¹', pad: { l: 56, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.vline(Lp * 100, { color: C.ink2 }); pl.hline(0, {});
+    const vyPts = []; for (let i = 1; i < p.pts.length; i++) { const [a1, b1] = p.pts[i - 1], [a2, b2] = p.pts[i]; if (a2 - a1 > 0) vyPts.push([a2 * 100, (b2 - b1) / (a2 - a1) * v / 1e6]); }
+    pl.curve(vyPts, { color: C.violet, width: 2.2 }); pl.label(0.3, vmax / 1e6 * 0.72, 'inside: *v*ᵧ grows steadily (constant *a*) · after: constant', { size: 11, w: 600, color: C.ink2 });
+    ro.set('E', `${num(E, 3)} V m⁻¹`); ro.set('a', `${sci(e * E / me, 3)} m s⁻²`); ro.set('t', `${sci(Lp / v, 3)} s`); ro.set('y', p.hit ? 'hits plate' : `${fix(p.yScreen * 1000, 2)} mm`); ro.set('vs', Bm > 0 ? `${sci(E / Bm, 3)} m s⁻¹` : '—');
+  }, [S, S2]);
+  const g = Group(P.side, 'Beam');
+  Seg(g, { options: [['e', 'Electrons'], ['p', 'Positrons']], value: 'e', onchange: val => { pos = val === 'p'; K.show('qE'); } });
+  Slider(g, { id: 'bm-v', label: 'Speed <i>v</i>', min: 1, max: 5, step: 0.1, value: v / 1e7, unit: '× 10⁷ m s⁻¹', fmt: x => fix(x, 1), oninput: x => { v = x * 1e7; K.show('time'); if (qRef && Math.abs(v / qRef.v - 2) < 0.03 && V === qRef.V && Bm === 0) K.tick('quarter'); } });
+  Slider(g, { id: 'bm-V', label: 'Plate pd <i>V</i> (d = 2.0 cm)', min: 0, max: 1000, step: 10, value: V, unit: 'V', fmt: x => fix(x, 0), oninput: x => { V = x; qRef = { v, V }; K.show('qE'); } });
+  Slider(g, { id: 'bm-B', label: 'Crossed <i>B</i> field', min: 0, max: 5, step: 0.05, value: 0, unit: 'mT', fmt: x => fix(x, 2), oninput: x => { Bm = x / 1e3; K.show('sel'); } });
+  const ro = Readout(Group(P.side, 'Between the plates'), [['E', '<i>E</i> = <i>V</i>/<i>d</i>'], ['a', '<i>a</i> = <i>eE</i>/<i>m</i>'], ['t', 'Time in plates <i>L</i>/<i>v</i>'], ['y', 'Deflection on screen', 'hl'], ['vs', 'Selected speed <i>E</i>/<i>B</i>']]);
+  K.panel('Tap the gun, plates or screen');
+  K.tiles('5.6.1, 5.6.3 · Charged particles in uniform fields');
+  Drill(P.below, { title: 'Deflection drill', cls: 'wide', gens: [
+    () => { const Vv = randi(1, 20) * 50, d = randi(1, 5), Lc = randi(2, 8), v = randi(1, 6) * 1e7; const E = Vv / (d / 100), a = e * E / me, tt = Lc / 100 / v, y = 0.5 * a * tt * tt; return { q: `Electrons enter plates <b>${Lc} cm</b> long and <b>${d} cm</b> apart at <b>${v / 1e7} × 10⁷ m s⁻¹</b>, at right angles to the field. The pd is <b>${Vv} V</b>. Find the vertical deflection as they leave the plates.`, a: y, unit: 'm', steps: [`E = V/d = ${num(E, 3)} V m⁻¹; a = eE/m = ${sci(a, 3)} m s⁻²`, `t = L/v = ${sci(tt, 3)} s`, `y = ½at² = ${sci(y, 3)} m`] }; },
+    () => { const E = randi(1, 20) * 1e4, B = randi(1, 20) / 100; return { q: `A velocity selector has E = <b>${E / 1e4} × 10⁴ V m⁻¹</b> and B = <b>${B} T</b>. What speed passes straight through?`, a: E / B, unit: 'm s⁻¹', steps: ['qE = Bqv ⇒ v = E/B', `= ${sci(E / B, 3)} m s⁻¹`] }; },
+    () => ({ q: 'Why is the path of an electron between parallel plates a parabola?', options: ['Its horizontal velocity is constant while it has a constant vertical acceleration', 'The force on it is always at right angles to its velocity', 'Its speed is constant', 'The field gets stronger towards the plates'], correct: 0, why: 'Same as a horizontally thrown projectile.' }),
+    () => ({ q: 'In a velocity selector, a particle faster than E/B is…', options: ['deflected in the direction of the magnetic force', 'deflected in the direction of the electric force', 'undeflected', 'slowed down to E/B'], correct: 0, why: 'Bqv grows with v; qE does not.' }),
+    () => ({ q: 'The speed selected by crossed fields depends on…', options: ['E and B only', 'the charge of the particle', 'the mass of the particle', 'the charge-to-mass ratio'], correct: 0, why: 'q cancels in qE = Bqv; m never appears.' }),
   ] });
 }
 
-/* ---------- Lab B: circles in a magnetic field ---------- */
+const RTERMS2 = {
+  Bqv: ['F = Bqv', 'The force on a charge q moving at speed v at right angles to a field B. It is <b>at right angles to both v and B</b> (Fleming’s left hand).'],
+  circle: ['Circular motion', 'Because F is always perpendicular to v, it is a <b>centripetal force</b>: Bqv = mv²/r. The particle moves in a circle.'],
+  r: ['r = mv/Bq', 'Rearranging Bqv = mv²/r. A faster or heavier particle makes a <b>bigger</b> circle; a stronger field or bigger charge a <b>smaller</b> one.'],
+  work: ['Speed stays constant', 'The force is always at right angles to the motion, so it <b>does no work</b>: the speed and kinetic energy never change, only the direction.'],
+  neg: ['Negative particles', 'In Fleming’s left-hand rule the current is the flow of <b>positive</b> charge: for an electron point the second finger <b>opposite</b> to its motion. It curves the other way.'],
+};
+const RMISSIONS = [
+  ['circ', 'Fire a <b>proton</b> into the field: a perfect circle', 'circle'],
+  ['v2', 'Double the speed: the radius <b>doubles</b>', 'r'],
+  ['b2', 'Double B: the radius <b>halves</b>', 'r'],
+  ['alpha', 'Fire an <b>α particle</b> at the same speed: twice the radius', 'r'],
+  ['elec', 'Fire an <b>electron</b>: opposite way, tiny circle', 'neg'],
+  ['ke', 'Watch the speed readout for a full circle: it <b>never changes</b>', 'work'],
+];
 function mountCircles(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.5, minH: 360, maxH: 520, mobileAspect: 0.95 });
-  const PARTS = { proton: [mp, 1, 'red'], deuteron: [2 * mp, 1, 'orange'], alpha: [4 * mp, 2, 'violet'], electron: [me, -1, 'cyan'] };
-  let v = 2e6, B = 0.2, show = { proton: true, alpha: true, electron: false, deuteron: true }, t = 0;
+  const S = L.stage(P.stageBox, { aspect: 1.9, minH: 320, maxH: 470, mobileAspect: 0.95 });
+  const S2 = a2trace(L, P);
+  const PART = { p: ['proton', mp, e, C => C.red], a: ['α particle', 4 * mp, 2 * e, C => C.orange], e: ['electron', me, -e, C => C.blue], pos: ['positron', me, e, C => C.cyan] };
+  let kind = 'p', v = 2e6, B = 0.2, th = 0, fired = false, trail = [], ph = 0, lapped = 0, ref = null, Bref = null, vRef = null, aRef = null;
+  const K = A2Kit(P, { key: 'a2-circles', terms: RTERMS2, missions: RMISSIONS, first: 'Bqv' });
+  const rad = () => { const [, m, q] = PART[kind]; return m * v / (B * Math.abs(q)); };
+  function refire() { th = 0; trail = []; lapped = 0; fired = true; }
+  Pointer(S, { scroll: true, hit: () => 'f', down: () => { if (!fired) refire(); K.show(fired ? 'Bqv' : 'circle'); } });
   L.loop(dt => {
-    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h;
-    c.fillStyle = alpha(C.violet, .06); c.fillRect(0, 0, W, H);
-    for (let i = 0; i < 14; i++) for (let j = 0; j < 9; j++) { const x = (i + 0.5) * W / 14, y = (j + 0.5) * H / 9; c.strokeStyle = alpha(C.violet, .4); c.lineWidth = 1.2; c.beginPath(); c.moveTo(x - 3, y - 3); c.lineTo(x + 3, y + 3); c.moveTo(x - 3, y + 3); c.lineTo(x + 3, y - 3); c.stroke(); }
-    const ex = 24, ey = H / 2, rmax = Math.max(...Object.entries(PARTS).filter(([k]) => show[k]).map(([, [m, q]]) => m * v / (Math.abs(q) * e * B)), 0.01), sc = Math.min(H * 0.23 / rmax, W * 0.45 / rmax);
-    arrow(c, 4, ey, ex, ey, { color: C.ink2, width: 2 });
-    for (const [k, [m, q, col]] of Object.entries(PARTS)) {
-      if (!show[k]) continue; const r = m * v / (Math.abs(q) * e * B), R = r * sc, cy = ey - Math.sign(q) * R, T = TAU * m / (Math.abs(q) * e * B);
-      c.beginPath(); c.arc(ex, cy, R, q > 0 ? Math.PI / 2 : -Math.PI / 2, q > 0 ? Math.PI / 2 + TAU : -Math.PI / 2 + TAU); c.strokeStyle = alpha(C[col], .5); c.lineWidth = 1.4; c.setLineDash([4, 4]); c.stroke(); c.setLineDash([]);
-      const a = (t / 3) % 1 * TAU, px = ex + R * Math.sin(a), py = cy + Math.sign(q) * R * Math.cos(a);
-      dot(c, px, py, 5, C[col], C.paper2); rich(c, `${k}: r = ${num(r * 100, 3)} cm, T = ${sci(T, 2)} s`, ex + 2 * R * 0 + (q > 0 ? 10 : 10), cy + (q > 0 ? -R - 10 : R + 12), { size: 11.5, w: 600, color: C[col], bg: alpha(C.paper2, .8) });
-    }
-    rich(c, '*B* into the page · positive charges curve one way, negative the other', W - 10, H - 12, { align: 'right', size: 11.5, color: C.ink2, bg: alpha(C.paper2, .8) });
-  }, [S]);
-  const g = Group(P.side, 'Particles');
-  for (const k of Object.keys(PARTS)) Switch(g, { id: 'ci-' + k, label: k[0].toUpperCase() + k.slice(1), value: show[k], onchange: v2 => show[k] = v2 });
-  Slider(g, { id: 'ci-v', label: 'Speed', min: 0.2, max: 10, step: 0.1, value: v / 1e6, unit: '× 10⁶ m s⁻¹', fmt: v2 => fix(v2, 1), oninput: v2 => v = v2 * 1e6 });
-  Slider(g, { id: 'ci-B', label: 'Flux density', min: 0.02, max: 1, step: 0.01, value: B, unit: 'T', fmt: v2 => fix(v2, 2), oninput: v2 => B = v2 });
-  Note(P.side, 'All particles move with the same speed here. The radius depends on the momentum-to-charge ratio <i>mv</i>/<i>q</i>, but the time for one orbit, 2π<i>m</i>/<i>Bq</i>, does <b>not</b> depend on the speed — the key to the cyclotron (5.7).');
-  Card(P.below, 'Uses', list(['Mass spectrometer: ions of the same speed and charge but different mass follow circles of different radius.', 'Bubble / cloud chamber tracks: curvature reveals the sign of charge and the momentum.', 'Cyclotron: the orbit period is independent of speed, so a fixed-frequency alternating pd keeps accelerating the particle.']));
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, [nm, m, q, colf] = PART[kind], col = colf(C), r = rad();
+    const small = kind === 'e' || kind === 'pos', zoom = small ? 1000 : 1, sc = Math.min(W, H) * 0.3 / 0.15 * zoom; // 0.15 m (or 0.15 mm) ↔ 30% of the stage
+    // B field into the page
+    for (let x = 22; x < W; x += 36) for (let y = 22; y < H; y += 36) xmark(c, x, y, 4, alpha(C.violet, 0.35));
+    const ex = W * 0.22, ey = H * 0.5, sgn = q > 0 ? -1 : 1; // positive charges curve up (anticlockwise) for B into page, moving right
+    const R = r * sc, ccx = ex, ccy = ey + sgn * R;
+    ph += dt; if (fired) th += dt * 1.4; const ang = th;
+    const px = ccx + R * Math.sin(ang), py = ccy - sgn * R * Math.cos(ang);
+    if (R < Math.hypot(W, H) * 2) { c.beginPath(); c.arc(ccx, ccy, R, 0, TAU); c.strokeStyle = alpha(col, 0.18); c.setLineDash([4, 6]); c.lineWidth = 1.2; c.stroke(); c.setLineDash([]); }
+    trail.push([px, py]); if (trail.length > 260) trail.shift(); line(c, trail, { color: col, width: 2.4 });
+    if (th > TAU) { lapped++; th -= TAU; trail = []; if (kind === 'p') K.tick('circ'); K.tick('ke'); }
+    // velocity (tangent) and force (towards the centre)
+    const tx = Math.cos(ang), ty = sgn * Math.sin(ang), fx = (ccx - px) / (R || 1), fy = (ccy - py) / (R || 1);
+    arrow(c, px, py, px + tx * 40, py + ty * 40, { color: C.green, width: 2.6, head: 10 }); arrow(c, px, py, px + fx * 34, py + fy * 34, { color: C.red, width: 2.6, head: 10 });
+    dot(c, px, py, 7, col, '#fff');
+    line(c, [[ccx, ccy], [px, py]], { color: alpha(C.ink2, 0.35), width: 1, dash: [3, 4] }); dot(c, ccx, ccy, 2.5, C.ink2);
+    rich(c, `r = ${small ? fix(r * 1e3, 3) + ' mm' : fix(r * 100, 2) + ' cm'}`, (ccx + px) / 2 + 8, (ccy + py) / 2, { size: 11.5, w: 700, color: C.ink2, bg: alpha(C.paper2, 0.85) });
+    if (!fired) rich(c, 'tap to fire', px + 12, py - 18, { size: 12, w: 800, color: col, bg: alpha(C.paper2, 0.9) });
+    rich(c, `${nm}: → v (green)   → F = Bqv (red, towards the centre)`, 12, 16, { size: 11.5, w: 600, color: C.ink2, bg: alpha(C.paper2, 0.85) });
+    rich(c, `B = ${fix(B, 2)} T into the page ⊗${small ? '  ·  scale × 1000' : ''}`, W - 10, H - 12, { align: 'right', size: 11, w: 700, color: C.violet, bg: alpha(C.paper2, 0.85) });
+    // missions
+    if (kind === 'p' && ref && ref.kind === 'p' && Math.abs(r / ref.r - 2) < 0.03 && Math.abs(B - ref.B) < 1e-9) K.tick('v2');
+    if (Bref && Math.abs(r / Bref.r - 0.5) < 0.03 && Math.abs(v - Bref.v) < 1 && kind === Bref.kind) K.tick('b2');
+    if (kind === 'a' && aRef && Math.abs(v - aRef.v) < 1 && Math.abs(B - aRef.B) < 1e-9) K.tick('alpha');
+    if (kind === 'e' && lapped >= 0) K.tick('elec');
+    // trace: r against v for this particle
+    S2.begin(); const vmax = 10, rmax = PART[kind][1] * 10e6 / (B * Math.abs(PART[kind][2])) * (small ? 1e3 : 100);
+    const pl = new Plot(S2, { xmin: 0, xmax: vmax, ymin: 0, ymax: rmax, xlabel: '*v* / 10⁶ m s⁻¹', ylabel: small ? '*r* / mm' : '*r* / cm', pad: { l: 56, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.curve(x => x * 1e6 * m / (B * Math.abs(q)) * (small ? 1e3 : 100), { color: col, width: 2 }); pl.dots([[v / 1e6, r * (small ? 1e3 : 100)]], { r: 5, color: C.ink });
+    pl.label(0.3, rmax * 0.85, '*r* = *mv*/*Bq*: a straight line through the origin', { size: 11.5, w: 600, color: C.ink2 });
+    ro.set('F', `${sci(B * Math.abs(q) * v, 3)} N`); ro.set('r', small ? `${sci(r, 3)} m` : `${fix(r, 4)} m`); ro.set('v', `${sci(v, 3)} m s⁻¹`); ro.set('T', `${sci(TAU * m / (B * Math.abs(q)), 3)} s`);
+  }, [S, S2]);
+  const g = Group(P.side, 'Particle');
+  Seg(g, { options: [['p', 'Proton'], ['a', 'α'], ['e', 'Electron'], ['pos', 'Positron']], value: kind, onchange: val => { if (val === 'a') aRef = { v, B }; kind = val; refire(); K.show(val === 'e' ? 'neg' : 'r'); } });
+  Slider(g, { id: 'ci-v', label: 'Speed <i>v</i>', min: 0.5, max: 10, step: 0.1, value: v / 1e6, unit: '× 10⁶ m s⁻¹', fmt: x => fix(x, 1), oninput: x => { if (!ref || ref.B !== B || ref.kind !== kind) ref = { r: rad(), B, kind }; v = x * 1e6; Bref = null; refire(); K.show('r'); } });
+  Slider(g, { id: 'ci-b', label: 'Flux density <i>B</i>', min: 0.05, max: 1, step: 0.01, value: B, unit: 'T', fmt: x => fix(x, 2), oninput: x => { if (!Bref || Bref.kind !== kind || Bref.v !== v) Bref = { r: rad(), v, kind }; B = x; ref = null; refire(); K.show('r'); } });
+  Btns(g).append(el('button', { class: 'btn pri', type: 'button', onclick: refire }, 'Fire'));
+  const ro = Readout(Group(P.side, 'Motion'), [['F', '<i>F</i> = <i>Bqv</i>'], ['r', '<i>r</i> = <i>mv</i>/<i>Bq</i>', 'hl'], ['v', 'Speed (constant)'], ['T', 'Period 2π<i>m</i>/<i>Bq</i>']]);
+  K.panel('Tap the field');
+  K.tiles('5.6.2 · Charged particles in a magnetic field', `<p class="key" style="margin-top:10px">${T('Bqv = \\frac{mv^2}{r} \\;\\Rightarrow\\; r = \\frac{mv}{Bq}')}</p>`);
+  Drill(P.below, { title: 'Circles drill', cls: 'wide', gens: [
+    () => { const v = randi(1, 9) * 1e6, B = randi(5, 80) / 100; return { q: `A proton moves at <b>${v / 1e6} × 10⁶ m s⁻¹</b> at right angles to a field of <b>${B} T</b>. Find the radius of its path.`, a: mp * v / (B * e), unit: 'm', steps: ['r = mv/Bq', `= 1.67×10⁻²⁷ × ${sci(v, 2)} / (${B} × 1.6×10⁻¹⁹) = ${num(mp * v / (B * e), 3)} m`] }; },
+    () => { const v = randi(1, 9) * 1e6, B = randi(1, 20) / 100; return { q: `Find the force on an electron moving at <b>${v / 1e6} × 10⁶ m s⁻¹</b> at right angles to a field of <b>${B} T</b>.`, a: B * e * v, unit: 'N', steps: [`F = Bqv = ${B} × 1.6×10⁻¹⁹ × ${sci(v, 2)} = ${sci(B * e * v, 3)} N`] }; },
+    () => ({ q: 'Why does a charged particle in a uniform magnetic field move at constant speed?', options: ['The force is always perpendicular to its velocity, so it does no work', 'There is no force on it', 'The field accelerates and decelerates it equally', 'Magnetic forces only act on stationary charges'], correct: 0, why: 'No work done, so no change in kinetic energy.' }),
+    () => ({ q: 'An α particle and a proton enter the same field at the same speed. r_α / r_p = ?', options: ['2', '4', '½', '1'], correct: 0, why: 'r = mv/Bq: m is 4×, q is 2×, so r is 2×.' }),
+    () => ({ q: 'The speed of a particle in a magnetic field is doubled. Its radius…', options: ['doubles', 'halves', 'quadruples', 'is unchanged'], correct: 0, why: 'r ∝ v.' }),
+  ] });
 }
 
 topic({
@@ -8491,8 +9197,8 @@ topic({
     ['5.6.3', 'describe the use of crossed electric and magnetic fields as a velocity selector', 'beam'],
   ],
   labs: [
-    { id: 'beam', title: 'Deflection tube', hint: 'parabola, circle, selector', spec: ['5.6.1', '5.6.3'], mount: mountBeam },
-    { id: 'circles', title: 'Circles in a B field', hint: 'r = mv/Bq', spec: ['5.6.2'], mount: mountCircles },
+    { id: 'beam', title: 'Deflection tube', hint: 'parabola, circle, selector', spec: ['5.6.1', '5.6.3'], mount: mountBeam, noFill: true },
+    { id: 'circles', title: 'Circles in a B field', hint: 'r = mv/Bq', spec: ['5.6.2'], mount: mountCircles, noFill: true },
   ],
   equations: [['F = qE', ''], ['F = Bqv', ''], ['r = \\frac{mv}{Bq}', ''], ['v = \\frac{E}{B}', 'velocity selector']],
   traps: ['Magnetic force is perpendicular to velocity — it changes direction, not speed.', 'For electrons reverse the “current” direction in Fleming’s rule.', 'In an E field the horizontal velocity component is unchanged.', 'r = mv/Bq uses the charge magnitude; an alpha particle has q = 2e and m ≈ 4mₚ.'],
@@ -8512,89 +9218,204 @@ topic({
 /* ================= 5.7 Particle accelerators ================= */
 (() => {
 const e = 1.6e-19, mp = 1.67e-27;
+const xmark = (c, x, y, r, col) => { c.strokeStyle = col; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, r, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(x - r * 0.6, y - r * 0.6); c.lineTo(x + r * 0.6, y + r * 0.6); c.moveTo(x - r * 0.6, y + r * 0.6); c.lineTo(x + r * 0.6, y - r * 0.6); c.stroke(); };
 
 /* ---------- Lab A: the cyclotron ---------- */
+const YTERMS = {
+  dees: ['The dees', 'Two hollow D-shaped metal electrodes. There is <b>no electric field inside</b> them, so the particle moves at constant speed in a semicircle, bent by the magnetic field.'],
+  B: ['Uniform magnetic field', 'A large electromagnet gives a field <b>perpendicular to the dees</b>. The force Bqv is the centripetal force, so each half-turn is a semicircle of radius r = mv/Bq.'],
+  gap: ['The accelerating gap', 'An <b>alternating pd</b> across the gap between the dees. Each time the particle crosses, the pd has reversed, so it is <b>accelerated again</b> and gains qV.'],
+  freq: ['f = Bq/2πm', 'The time for half a circle, πm/Bq, <b>does not depend on the speed</b>. So an a.c. supply of fixed frequency f = Bq/2πm stays in step as the particle speeds up.'],
+  spiral: ['The spiral', 'Faster particle, bigger radius: it <b>spirals outwards</b>, crossing the gap twice per turn.'],
+  exit: ['Maximum energy', 'It leaves at the edge, radius R: Eₖ = (BqR)²/2m. This depends on B and R, <b>not on the gap pd</b>.'],
+};
+const YMISSIONS = [
+  ['res', 'Tune the a.c. to <b>resonance</b> and get the proton out', 'freq'],
+  ['off', 'Detune by <b>10%</b>: it falls out of step and stalls', 'gap'],
+  ['dee', 'Tap a <b>dee</b>: why does it go at constant speed in there?', 'dees'],
+  ['deut', 'Accelerate a <b>deuteron</b>: retune to half the frequency', 'freq'],
+  ['v2', 'Double the gap pd: <b>half the turns</b>, same exit energy', 'exit'],
+  ['b2', 'Double B: retune, and the exit energy is <b>4×</b>', 'B'],
+];
 function mountCyclotron(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 1.5, minH: 380, maxH: 540, mobileAspect: 0.95 });
-  let B = 1.2, V = 50e3, fset = null, st, trail = [], R = 0.5, warp = 1;
-  const f0 = () => B * e / (TAU * mp);
-  function reset() { st = { x: 0, y: 0.002, vx: 0, vy: 0, t: 0, E: 0, out: false }; trail = []; }
-  reset(); fset = f0();
+  const S = L.stage(P.stageBox, { aspect: 1.75, minH: 340, maxH: 500, mobileAspect: 0.95 });
+  const S2 = a2trace(L, P);
+  const Rd = 0.5, PT = { p: ['proton', mp, e], d: ['deuteron', 2 * mp, e], a: ['α particle', 4 * mp, 2 * e] };
+  let kind = 'p', B = 1.0, V0 = 100e3, fset = 14.0e6, run = null, hist = [], lastExit = null, ph = 0;
+  const K = A2Kit(P, { key: 'a2-cyclotron', terms: YTERMS, missions: YMISSIONS, first: 'freq' });
+  const f0 = () => B * PT[kind][2] / (TAU * PT[kind][1]);
+  function launch() { run = { k: 0, E: 0, phase: 0, done: false, stalled: false, half: [], f: fset, B, V0, kind }; hist = [[0, 0]]; }
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; const d = hyp(x - g.cx, y - g.cy); if (Math.abs(x - g.cx) < 12 && d < g.R) return 'gap'; if (d < g.R) return 'dee'; return 'field'; },
+    down: k2 => { if (k2 === 'dee') { K.show('dees'); K.tick('dee'); } else if (k2 === 'gap') K.show('gap'); else K.show('B'); },
+  });
   L.loop(dt => {
-    const w = TAU * fset, gap = 0.01;
-    if (!st.out) {
-      // time scaled: one orbit per ~0.15 s of real time at resonance
-      const scale = 1 / (f0() * 0.15), n = 400, h = dt * scale / n * warp;
-      for (let i = 0; i < n; i++) {
-        const Ex = Math.abs(st.x) < gap / 2 ? V / gap * Math.sin(w * st.t) : 0;
-        // Lorentz force (B out of page): a = q/m (E + v × B)
-        const ax = e / mp * (Ex + st.vy * B), ay = e / mp * (-st.vx * B);
-        st.vx += ax * h; st.vy += ay * h; st.x += st.vx * h; st.y += st.vy * h; st.t += h;
-        if (hyp(st.x, st.y) > R) { st.out = true; break; }
-        if (i % 25 === 0) trail.push([st.x, st.y]);
-      }
-      trail.push([st.x, st.y]); while (trail.length > 12000) trail.shift();
-    }
-    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cx = W / 2, cy = H / 2, sc = Math.min(W, H) * 0.44 / R;
+    ph += dt;
+    const [nm, m, q] = PT[kind];
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const cx = narrow ? W / 2 : W * 0.38, cy = H * 0.5, R = Math.min(narrow ? W * 0.46 : W * 0.34, H * 0.44), sc = R / Rd;
+    G0 = { cx, cy, R };
+    // field
+    for (let x = 14; x < W; x += 30) for (let y = 14; y < H; y += 30) xmark(c, x, y, 3.5, alpha(C.violet, 0.22));
     // dees
-    for (const s of [-1, 1]) { c.beginPath(); c.arc(cx + s * gap / 2 * sc * 4, cy, R * sc, s < 0 ? Math.PI / 2 : -Math.PI / 2, s < 0 ? 3 * Math.PI / 2 : Math.PI / 2); c.closePath(); c.fillStyle = alpha(s < 0 ? C.blue : C.red, .1); c.fill(); c.strokeStyle = alpha(s < 0 ? C.blue : C.red, .7); c.lineWidth = 2; c.stroke(); }
-    const sgn = Math.sin(TAU * fset * st.t); rich(c, sgn > 0 ? '−' : '+', cx - R * sc * 0.6, cy - R * sc * 0.75, { align: 'center', size: 20, w: 800, color: C.blue }); rich(c, sgn > 0 ? '+' : '−', cx + R * sc * 0.6, cy - R * sc * 0.75, { align: 'center', size: 20, w: 800, color: C.red });
-    line(c, trail.map(p => [cx + p[0] * sc, cy - p[1] * sc]), { color: C.orange, width: 1.4 });
-    const p = trail[trail.length - 1] || [0, 0]; dot(c, cx + p[0] * sc, cy - p[1] * sc, 4, C.orange);
-    const v = hyp(st.vx, st.vy), KE = 0.5 * mp * v * v;
-    rich(c, st.out ? `EXTRACTED at r = ${R} m with ${fix(KE / e / 1e6, 2)} MeV` : Math.abs(fset - f0()) / f0() < 0.01 ? 'in resonance: the pd flips every half orbit' : 'out of step: the particle is slowed as often as it is sped up', W / 2, 20, { align: 'center', size: 13, w: 700, color: st.out ? C.green : C.ink2 });
-    ro.set('f0', `${fix(f0() / 1e6, 3)} MHz`); ro.set('KE', `${fix(KE / e / 1e6, 3)} MeV`); ro.set('Emax', `${fix((B * e * R) ** 2 / (2 * mp) / e / 1e6, 2)} MeV`); ro.set('r', `${fix(hyp(p[0], p[1]) * 100, 1)} cm`);
-  }, [S]);
-  const g = Group(P.side, 'Cyclotron (protons)');
-  Slider(g, { id: 'cy-B', label: 'Flux density <i>B</i>', min: 0.5, max: 2, step: 0.05, value: B, unit: 'T', fmt: v => fix(v, 2), oninput: v => { B = v; reset(); } });
-  Slider(g, { id: 'cy-V', label: 'Dee pd', min: 5, max: 80, step: 1, value: V / 1000, unit: 'kV', fmt: v => fix(v, 0), oninput: v => { V = v * 1000; reset(); } });
-  const sf = Slider(g, { id: 'cy-f', label: 'Oscillator frequency ÷ resonant', min: 0.9, max: 1.1, step: 0.005, value: 1, fmt: v => fix(v, 3) + '×', oninput: v => { fset = f0() * v; reset(); } });
-  const b = Btns(g); Btn(b, 'Restart', reset, 'pri'); Btn(b, 'Tune to resonance', () => { fset = f0(); sf.set(1); reset(); });
-  const ro = Readout(Group(P.side, 'Beam'), [['f0', 'Resonant f = <i>Bq</i>/2π<i>m</i>'], ['r', 'Orbit radius'], ['KE', 'Kinetic energy', 'hl'], ['Emax', 'Maximum (at dee radius)']]);
-  Note(P.side, 'Each time the proton crosses the gap it is accelerated. Faster ⇒ bigger circle, but the <b>same period</b>, so a fixed-frequency a.c. supply stays in step — until relativistic mass increase breaks the resonance at high energy.');
-  EqCard(P.below, 'Cyclotron (5.7.2)', [['f = \\frac{Bq}{2\\pi m}', 'independent of speed'], ['r = \\frac{mv}{Bq}', ''], ['E_{k,max} = \\frac{(BqR)^2}{2m}', 'at the dee radius R']]);
-  Card(P.below, 'How it works', list(['Two hollow D-shaped electrodes (“dees”) in a vacuum, with a uniform magnetic field perpendicular to them.', 'An alternating pd across the gap accelerates the particle each time it crosses; inside a dee there is no electric field, so it just moves in a semicircle.', 'The time for each semicircle is the same, πm/Bq, so the pd must reverse at the frequency f = Bq/2πm.', 'At the outer edge a deflecting plate extracts the beam.', 'Limitation: at high speeds relativistic mass increase lengthens the period, so the particle falls out of step.']));
-  Drill(P.below, { title: 'Cyclotron drill', gens: [
-    () => { const B2 = +rand(0.5, 2).toFixed(2); return { q: `Find the frequency of the alternating supply needed for protons in a cyclotron with <b>B = ${B2} T</b>.`, a: B2 * e / (TAU * mp), unit: 'Hz', steps: ['f = Bq/2πm', `= ${B2} × 1.6×10⁻¹⁹ / (2π × 1.67×10⁻²⁷) = ${sci(B2 * e / (TAU * mp), 3)} Hz`] }; },
-    () => { const B2 = +rand(0.8, 2).toFixed(2), R2 = +rand(0.3, 1).toFixed(2); const E2 = (B2 * e * R2) ** 2 / (2 * mp); return { q: `A proton cyclotron has <b>B = ${B2} T</b> and dee radius <b>${R2} m</b>. Find the maximum kinetic energy in MeV.`, a: E2 / e / 1e6, unit: 'MeV', steps: [`v = BqR/m = ${sci(B2 * e * R2 / mp, 3)} m s⁻¹`, `Eₖ = ½mv² = ${sci(E2, 3)} J = ${fix(E2 / e / 1e6, 2)} MeV`] }; },
+    const g = 10, acs = Math.cos(TAU * (run ? run.phase : 0));
+    for (const s of [-1, 1]) { c.beginPath(); c.arc(cx + s * g / 2, cy, R, s < 0 ? Math.PI / 2 : -Math.PI / 2, s < 0 ? Math.PI * 1.5 : Math.PI / 2); c.closePath(); c.fillStyle = alpha(s * acs > 0 ? C.red : C.blue, 0.1 + 0.08 * Math.abs(acs)); c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 2.4; c.stroke(); }
+    rich(c, acs >= 0 ? '+' : '−', cx + R * 0.6, cy - R * 0.75, { align: 'center', size: 18, w: 900, color: acs >= 0 ? C.red : C.blue }); rich(c, acs >= 0 ? '−' : '+', cx - R * 0.6, cy - R * 0.75, { align: 'center', size: 18, w: 900, color: acs >= 0 ? C.blue : C.red });
+    rich(c, 'dee', cx - R * 0.6, cy + R * 0.72, { align: 'center', size: 11, color: C.muted }); rich(c, 'dee', cx + R * 0.6, cy + R * 0.72, { align: 'center', size: 11, color: C.muted });
+    for (let i = 0; i < 6; i++) xmark(c, cx + (i % 3 - 1) * R * 0.3 + (i < 3 ? -R * 0.55 : R * 0.55) * 0, cy + (i < 3 ? -1 : 1) * R * 0.35, 4, alpha(C.violet, 0.5));
+    // orbit: step half-turns at a visual pace
+    if (run && !run.done) {
+      run.t = (run.t || 0) + dt;
+      const halfT = 0.05;
+      while (run.t > halfT && !run.done) {
+        run.t -= halfT; const tk = (run.k + 1) * Math.PI * m / (run.B * q); // time of the next gap crossing
+        const s = Math.cos(TAU * run.f * tk) * ((run.k + 1) % 2 ? -1 : 1); // +1 when the pd is in step
+        const gain = q * run.V0 * s; run.E = Math.max(0, run.E + gain); run.k++;
+        const v = Math.sqrt(2 * run.E / m), r = m * v / (run.B * q);
+        run.half.push(r); hist.push([run.k, run.E / e / 1e6]);
+        if (r >= Rd) { run.done = true; lastExit = { E: run.E, B: run.B, V0: run.V0, k: run.k, kind: run.kind }; }
+        if (run.k > 400 || (run.k > 6 && run.E < q * run.V0 * 0.5)) { run.done = true; run.stalled = true; }
+      }
+      run.phase = run.f * (run.k * Math.PI * m / (run.B * q));
+    }
+    // draw path: semicircles alternating sides, centres near the gap
+    if (run) {
+      let px = cx, py = cy; const pts = [[px, py]];
+      run.half.forEach((r, i) => { const rr = Math.min(r, Rd) * sc, side = i % 2 ? -1 : 1, ccy = py + side * rr; for (let a = 0; a <= 24; a++) { const an = a / 24 * Math.PI; pts.push([cx + side * Math.sin(an) * rr, ccy - side * Math.cos(an) * rr]); } px = cx; py = ccy + side * rr; });
+      line(c, pts, { color: alpha(C.orange, 0.85), width: 1.8 });
+      const last = pts[pts.length - 1]; dot(c, last[0], last[1], 6, run.stalled ? C.red : C.orange, '#fff');
+      if (run.done && !run.stalled) { arrow(c, last[0], last[1], last[0] + (narrow ? 0 : 60), last[1] + (narrow ? 40 : 0), { color: C.green, width: 2.6 }); rich(c, `extracted: ${fix(run.E / e / 1e6, 2)} MeV`, narrow ? W / 2 : cx, 18, { align: 'center', size: 13, w: 800, color: C.green }); }
+      else if (run.stalled) rich(c, 'out of step: the pd now slows it down, so it never reaches the edge', W / 2, 18, { align: 'center', size: 12.5, w: 800, color: C.red });
+      else rich(c, `crossing ${run.k}: Eₖ = ${fix(run.E / e / 1e6, 2)} MeV`, narrow ? W / 2 : cx, 18, { align: 'center', size: 13, w: 700, color: C.ink2 });
+    } else rich(c, 'press Launch', narrow ? W / 2 : cx, 18, { align: 'center', size: 13, w: 700, color: C.muted });
+    // side info (desktop)
+    if (!narrow) { const bx = W * 0.76; let y = H * 0.18; for (const [a, b, col] of [['particle', nm, C.ink], ['resonant f = Bq/2πm', `${fix(f0() / 1e6, 2)} MHz`, C.green], ['your a.c. frequency', `${fix(fset / 1e6, 2)} MHz`, Math.abs(fset / f0() - 1) < 0.005 ? C.green : C.red], ['max Eₖ = (BqR)²/2m', `${fix((B * q * Rd) ** 2 / (2 * m) / e / 1e6, 1)} MeV`, C.violet]]) { rich(c, a, bx, y, { size: 11, color: C.muted }); rich(c, b, bx, y + 17, { size: 14, w: 800, mono: true, color: col }); y += 50; } }
+    // missions
+    if (run && run.done && !run.stalled && Math.abs(run.f / f0() - 1) < 0.005) {
+      if (run.kind === 'p') K.tick('res'); if (run.kind === 'd') K.tick('deut');
+    }
+    if (run && run.stalled && Math.abs(run.f / f0() - 1) > 0.08) K.tick('off');
+    // trace
+    S2.begin(); const Emax = (B * q * Rd) ** 2 / (2 * m) / e / 1e6;
+    const pl = new Plot(S2, { xmin: 0, xmax: Math.max(20, hist.length ? hist[hist.length - 1][0] : 20), ymin: 0, ymax: Emax * 1.15, xlabel: 'number of gap crossings', ylabel: '*E*ₖ / MeV', pad: { l: 52, r: 14, t: 10, b: 36 } });
+    pl.axes(); pl.hline(Emax, { color: C.violet }); pl.label(1, Emax * 1.07, `edge: (BqR)²/2m = ${fix(Emax, 1)} MeV`, { size: 11, w: 700, color: C.violet });
+    const stp = []; hist.forEach((p2, i) => { if (i) stp.push([p2[0], hist[i - 1][1]]); stp.push(p2); }); pl.curve(stp, { color: C.orange, width: 2.2 });
+    ro.set('f0', `${fix(f0() / 1e6, 3)} MHz`); ro.set('E', run ? `${fix(run.E / e / 1e6, 2)} MeV` : '—'); ro.set('n', run ? `${run.k}` : '—'); ro.set('Em', `${fix(Emax, 2)} MeV`);
+  }, [S, S2]);
+  const g = Group(P.side, 'Cyclotron (dee radius 0.50 m)');
+  Seg(g, { options: [['p', 'Proton'], ['d', 'Deuteron'], ['a', 'α']], value: kind, onchange: v => { kind = v; run = null; hist = []; K.show('freq'); } });
+  Slider(g, { id: 'cy-b', label: 'Flux density <i>B</i>', min: 0.2, max: 2, step: 0.05, value: B, unit: 'T', fmt: v => fix(v, 2), oninput: v => { B = v; run = null; K.show('B'); } });
+  const fs = Slider(g, { id: 'cy-f', label: 'a.c. frequency', min: 1, max: 32, step: 0.01, value: fset / 1e6, unit: 'MHz', fmt: v => fix(v, 2), oninput: v => { fset = v * 1e6; K.show('freq'); } });
+  Slider(g, { id: 'cy-v', label: 'Gap pd', min: 20, max: 200, step: 10, value: V0 / 1e3, unit: 'kV', fmt: v => fix(v, 0), oninput: v => { V0 = v * 1e3; K.show('exit'); } });
+  const b = Btns(g); Btn(b, 'Launch', () => {
+    const prev = lastExit; launch();
+    if (prev && !run.stalled) { run.prev = prev; }
+  }, 'pri'); Btn(b, 'Tune to f = Bq/2πm', () => { fset = f0(); fs.set(fset / 1e6); K.show('freq'); });
+  const ro = Readout(Group(P.side, 'Beam'), [['f0', 'Resonant <i>f</i> = <i>Bq</i>/2π<i>m</i>', 'hl'], ['E', 'Kinetic energy'], ['n', 'Gap crossings'], ['Em', 'Exit energy at R']]);
+  // compare runs for the v2 / b2 missions
+  L.loop(() => { if (!run || !run.done || run.stalled || !run.prev || run.checked) return; run.checked = true; const a = run.prev, cur = lastExit; if (a.kind !== cur.kind) return; if (Math.abs(cur.V0 / a.V0 - 2) < 0.01 && Math.abs(cur.B - a.B) < 1e-9 && cur.k <= Math.ceil(a.k / 2) + 1) K.tick('v2'); if (Math.abs(cur.B / a.B - 2) < 0.01 && cur.E / a.E > 3.6) K.tick('b2'); }, [S]);
+  K.panel('Tap a dee, the gap or the field');
+  K.tiles('5.7.2 · The cyclotron', `<p class="key" style="margin-top:10px">${T('\\frac{T}{2} = \\frac{\\pi m}{Bq} \\;\\Rightarrow\\; f = \\frac{Bq}{2\\pi m}')} · ${T('E_k = \\frac{(BqR)^2}{2m}')}</p>`);
+  Drill(P.below, { title: 'Cyclotron drill', cls: 'wide', gens: [
+    () => { const B = +rand(0.5, 2).toFixed(2); return { q: `Find the frequency of the a.c. supply needed to accelerate protons in a cyclotron with B = <b>${B} T</b>.`, a: B * e / (TAU * mp), unit: 'Hz', steps: ['f = Bq/2πm', `= ${B} × 1.6×10⁻¹⁹ / (2π × 1.67×10⁻²⁷) = ${sci(B * e / (TAU * mp), 3)} Hz`] }; },
+    () => { const B = +rand(0.5, 2).toFixed(2), R = +rand(0.2, 1).toFixed(2); const Ek = (B * e * R) ** 2 / (2 * mp); return { q: `A cyclotron has dees of radius <b>${R} m</b> and B = <b>${B} T</b>. Find the maximum kinetic energy of the protons in MeV.`, a: Ek / e / 1e6, unit: 'MeV', steps: [`v = BqR/m = ${sci(B * e * R / mp, 3)} m s⁻¹`, `Eₖ = ½mv² = ${sci(Ek, 3)} J = ${fix(Ek / e / 1e6, 2)} MeV`] }; },
+    () => ({ q: 'Why can a cyclotron use an a.c. supply of fixed frequency?', options: ['The time for each half-circle (πm/Bq) does not depend on the speed', 'The particles move at constant speed', 'The radius stays constant', 'The magnetic field increases with the speed'], correct: 0, why: 'Faster particles travel bigger semicircles in the same time.' }),
+    () => ({ q: 'What is the role of the magnetic field in a cyclotron?', options: ['It makes the particles move in semicircles inside the dees', 'It accelerates the particles in the gap', 'It increases the speed of the particles', 'It stops the particles hitting the dees'], correct: 0, why: 'The electric field in the gap does the accelerating; the magnetic field bends the path.' }),
+    () => ({ q: 'The gap pd is doubled. The maximum energy of the particles…', options: ['is unchanged (they just take fewer turns)', 'doubles', 'quadruples', 'halves'], correct: 0, why: 'Eₖ = (BqR)²/2m: no V in it.' }),
   ] });
 }
 
-/* ---------- Lab B: linac & synchrotron ---------- */
+const ATERMS = {
+  tubes: ['Drift tubes', 'Hollow metal cylinders in a line, connected alternately to an a.c. supply. <b>No field inside</b> a tube: the particle drifts at constant speed while the pd reverses.'],
+  gaps: ['Acceleration in the gaps', 'In each gap the pd is just right to <b>accelerate</b> the particle, which gains qV per gap. That needs the pd to reverse every time it is inside a tube.'],
+  longer: ['Tubes get longer', 'The time in each tube must be <b>half the a.c. period</b>. As the particle speeds up it covers more distance in that time, so <b>each tube is longer</b> than the last.'],
+  ring: ['Synchrotron', 'Particles go round a ring of <b>fixed radius</b>. Bending magnets keep them on it: as they speed up, B is <b>increased</b> to keep r = mv/Bq constant.'],
+  rf: ['RF cavities', 'Accelerating cavities on the ring give a kick each lap. Their <b>frequency increases</b> as the particles speed up (until v ≈ c), to stay in step.'],
+  compare: ['Comparing the three', 'Linac: straight, long, particles pass once. Cyclotron: spiral, fixed B and f, compact but limited energy. Synchrotron: fixed radius, B and f increased, the highest energies (e.g. the LHC).'],
+};
+const AMISSIONS = [
+  ['run', 'Fire a proton down the <b>linac</b>', 'gaps'],
+  ['equal', 'Use <b>equal-length</b> tubes: it falls out of step', 'longer'],
+  ['tube', 'Tap a <b>drift tube</b>: what happens inside?', 'tubes'],
+  ['ramp', 'Ramp the <b>synchrotron</b> to full energy', 'ring'],
+  ['noramp', 'Freeze the magnets while it speeds up: it <b>hits the wall</b>', 'ring'],
+  ['cav', 'Tap the <b>RF cavity</b>', 'rf'],
+];
 function mountLinac(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 2.4, minH: 240, maxH: 340, mobileAspect: 1.3 });
-  let V = 0.5e6, f = 200e6, n = 8, t = 0, mode = 'linac';
+  const S = L.stage(P.stageBox, { aspect: 2, minH: 300, maxH: 440, mobileAspect: 1.3 });
+  const S2 = a2trace(L, P);
+  const f = 20e6, V0 = 1e6, NT = 8;
+  let mode = 'linac', equal = false, lin = null, syn = { E: 0.45, r: 1, ramp: true, run: false, lost: false, a: 0 }, hist = [], ph = 0;
+  const K = A2Kit(P, { key: 'a2-linac', terms: ATERMS, missions: AMISSIONS, first: 'gaps' });
+  // tube lengths: time in each = T/2; v after n gaps from Eₖ = n qV (non-relativistic proton)
+  const vAfter = n => Math.sqrt(2 * (n * V0 * e + 0.2e6 * e) / mp);
+  const lens = () => { const out = []; for (let n = 0; n < NT; n++) out.push(equal ? vAfter(2) / (2 * f) : vAfter(n) / (2 * f)); return out; };
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (mode === 'linac') { for (const t of g.tubes) if (x > t[0] && x < t[1] && Math.abs(y - g.cy) < 20) return 'tube'; if (Math.abs(y - g.cy) < 30) return 'gap'; return 'none'; } const d = hyp(x - g.cx, y - g.cy); if (g.cav && hyp(x - g.cav[0], y - g.cav[1]) < 22) return 'cav'; if (Math.abs(d - g.R) < 22) return 'ringm'; return 'none'; },
+    down: k2 => { if (k2 === 'tube') { K.show('tubes'); K.tick('tube'); } else if (k2 === 'gap') K.show('gaps'); else if (k2 === 'cav') { K.show('rf'); K.tick('cav'); } else if (k2 === 'ringm') K.show('ring'); else K.show('compare'); },
+  });
   L.loop(dt => {
-    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h;
+    ph += dt;
+    const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
     if (mode === 'linac') {
-      // tube lengths L_k = v_k / (2f), v_k from k gaps of energy qV (non-relativistic protons)
-      const lens = [], vs = []; for (let k = 1; k <= n; k++) { const v = Math.sqrt(2 * k * e * V / mp); vs.push(v); lens.push(v / (2 * f)); }
-      const tot = lens.reduce((a, b) => a + b, 0) + n * 0.02, sc = (W - 60) / tot; let x = 30;
-      const cy = H * 0.5, T = 1 / f, ph = (t * 0.6) % 1, phase = Math.floor(t * 1.2) % 2;
-      lens.forEach((Lk, k) => { const w = Lk * sc, pos = (k + phase) % 2 === 0; c.fillStyle = alpha(pos ? C.red : C.blue, .18); c.strokeStyle = pos ? C.red : C.blue; c.lineWidth = 1.5; c.fillRect(x, cy - 24, w, 48); c.strokeRect(x, cy - 24, w, 48); rich(c, pos ? '+' : '−', x + w / 2, cy - 36, { align: 'center', size: 14, w: 800, color: pos ? C.red : C.blue }); if (w > 34) rich(c, `${fix(Lk * 100, 1)} cm`, x + w / 2, cy + 38, { align: 'center', size: 10.5, mono: true, color: C.muted }); x += w + 0.02 * sc; });
-      const px = 30 + ph * (W - 60); dot(c, px, cy, 5, C.orange);
-      rich(c, 'drift tubes get longer: the particle speeds up in each gap but must spend the same half-period inside each tube', W / 2, 20, { align: 'center', size: 12, w: 600, color: C.ink2 });
-      ro.set('E', `${fix(n * V / 1e6, 2)} MeV`); ro.set('v', `${sci(vs[n - 1], 3)} m s⁻¹`); ro.set('L', `${fix(lens[n - 1] * 100, 1)} cm`);
+      const Ls = lens(), tot = Ls.reduce((a, b) => a + b, 0) + NT * 0.02, sc = (W * 0.9) / tot, cy = H * 0.45;
+      let x = W * 0.05; const tubes = [];
+      for (let n = 0; n < NT; n++) { x += 0.02 * sc; tubes.push([x, x + Ls[n] * sc, n]); x += Ls[n] * sc; }
+      G0 = { tubes, cy };
+      const acp = Math.cos(TAU * ph * 0.9);
+      for (const [a, b2, n] of tubes) { const pos = (n % 2 ? -1 : 1) * acp > 0; rrect(c, a, cy - 14, b2 - a, 28, 6); c.fillStyle = alpha(pos ? C.red : C.blue, 0.15 + 0.15 * Math.abs(acp)); c.fill(); c.strokeStyle = C.ink2; c.lineWidth = 1.6; c.stroke(); rich(c, pos ? '+' : '−', (a + b2) / 2, cy - 26, { align: 'center', size: 13, w: 800, color: pos ? C.red : C.blue }); }
+      line(c, [[W * 0.05, cy + 40], [W * 0.95, cy + 40]], { color: alpha(C.ink2, 0.4), width: 1 }); rich(c, 'a.c. supply connected to alternate tubes', W / 2, cy + 56, { align: 'center', size: 11, color: C.muted });
+      for (const [a, b2] of tubes) line(c, [[(a + b2) / 2, cy + 14], [(a + b2) / 2, cy + 40]], { color: alpha(C.ink2, 0.3), width: 1 });
+      if (lin) {
+        lin.t += dt; const per = 0.55; let n = Math.floor(lin.t / per), fr2 = (lin.t % per) / per;
+        // energy: gain only if the gap pd is in step (equal tubes drift out of phase)
+        if (n > lin.n && n <= NT) { lin.n = n; const slip = equal ? (n - 2) * 0.45 : 0; const gain = Math.cos(slip); lin.E = Math.max(0.05, lin.E + gain); hist.push([n, lin.E]); if (gain < 0) lin.bad = true; }
+        if (n < NT) { const t2 = tubes[n]; const px = lerp(t2[0], t2[1], fr2); dot(c, px, cy, 6, C.orange, '#fff'); } else { dot(c, W * 0.97, cy, 6, C.orange, '#fff'); if (!lin.fin) { lin.fin = true; K.tick('run'); if (lin.bad) K.tick('equal'); } }
+        rich(c, `Eₖ = ${fix(lin.E, 2)} MeV`, W / 2, 18, { align: 'center', size: 13, w: 800, color: lin.bad ? C.red : C.ink2 });
+      } else rich(c, 'press Fire', W / 2, 18, { align: 'center', size: 13, w: 700, color: C.muted });
+      rich(c, equal ? 'equal tubes: the particle reaches the gaps at the wrong moment' : 'each tube longer than the last: time in each = half the a.c. period', W / 2, H - 14, { align: 'center', size: 11.5, color: equal ? C.red : C.muted });
+      S2.begin(); const pl = new Plot(S2, { xmin: 0, xmax: NT, ymin: 0, ymax: NT + 1, xlabel: 'gaps crossed', ylabel: '*E*ₖ / MeV', pad: { l: 52, r: 14, t: 10, b: 36 } });
+      pl.axes(); pl.curve(x => 0.2 + x, { color: alpha(C.green, 0.6), dash: [5, 4], width: 1.4 }); pl.cross(hist, { color: C.orange, s: 4, width: 2 }); pl.label(0.2, NT * 0.95, 'in step: +1 MeV per gap (qV)', { size: 11, w: 600, color: C.ink2 });
+      ro.set('a', 'linear accelerator'); ro.set('b', `${Ls.map(l => fix(l * 100, 0)).join(', ')} cm`); ro.set('c', lin ? `${fix(lin.E, 2)} MeV` : '—');
     } else {
-      const cx = W / 2, cy = H / 2, R = Math.min(W * 0.4, H * 0.4), E = (t * 30) % 300, Bn = 0.2 + E / 300 * 1.6;
-      c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.strokeStyle = C.ink2; c.lineWidth = 12; c.stroke(); c.lineWidth = 1;
-      for (let k = 0; k < 8; k++) { const a = k * TAU / 8; c.save(); c.translate(cx + R * Math.cos(a), cy + R * Math.sin(a)); c.rotate(a); c.fillStyle = alpha(C.violet, .5 + 0.4 * Bn / 1.8); c.fillRect(-8, -14, 16, 28); c.restore(); }
-      for (const a of [0.4, 2.5, 4.4]) { c.save(); c.translate(cx + R * Math.cos(a), cy + R * Math.sin(a)); c.rotate(a); c.fillStyle = C.red; c.fillRect(-4, -10, 8, 20); c.restore(); }
-      const a = t * 3; dot(c, cx + R * Math.cos(a), cy + R * Math.sin(a), 5, C.orange);
-      rich(c, `bending magnets B = ${fix(Bn, 2)} T (ramped up as energy rises)`, cx, cy - 10, { align: 'center', size: 12.5, w: 600, color: C.violet }); rich(c, `beam energy ${fix(E, 0)} GeV · constant radius`, cx, cy + 12, { align: 'center', size: 12.5, w: 600, color: C.orange });
-      rich(c, 'red: accelerating cavities (radio-frequency)', 12, H - 10, { size: 11, color: C.red });
-      ro.set('E', `${fix(E, 0)} GeV`); ro.set('v', '≈ c'); ro.set('L', 'fixed ring');
+      const cx = narrow ? W / 2 : W * 0.4, cy = H * 0.52, R = Math.min(narrow ? W * 0.4 : W * 0.3, H * 0.38);
+      if (syn.run) { if (syn.E < 7000) syn.E = Math.min(7000, syn.E * Math.exp(dt * 1.1)); syn.a += dt * 3; if (syn.ramp) syn.r = 1; else syn.r = Math.min(1.3, syn.E / syn.E0); }
+      const Bt = syn.ramp ? syn.E / 7000 * 8.3 : (syn.B0 || 0.53);
+      // ring and magnets
+      c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.strokeStyle = alpha(C.ink2, 0.35); c.lineWidth = 14; c.stroke(); c.strokeStyle = C.paper; c.lineWidth = 10; c.stroke();
+      for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; c.save(); c.translate(cx + Math.cos(a) * R, cy + Math.sin(a) * R); c.rotate(a); c.fillStyle = alpha(C.blue, 0.25 + 0.6 * clamp(Bt / 8.3, 0, 1)); c.fillRect(-9, -12, 18, 24); c.restore(); }
+      const cav = [cx, cy - R]; c.fillStyle = C.orange; rrect(c, cav[0] - 14, cav[1] - 10, 28, 20, 4); c.fill(); rich(c, 'RF', cav[0], cav[1], { align: 'center', size: 10, w: 800, color: '#fff' });
+      G0 = { cx, cy, R, cav };
+      if (syn.run || syn.E > 0.45) { const rr = R * syn.r; const pa = syn.a; if (rr > R + 9) { syn.lost = true; } for (let k = 0; k < 6; k++) dot(c, cx + Math.cos(pa - k * 0.06) * rr, cy + Math.sin(pa - k * 0.06) * rr, 4 - k * 0.5, alpha(C.orange, 1 - k * 0.15)); }
+      if (syn.lost) { syn.run = false; rich(c, 'B not increased: r = mv/Bq grew and the beam hit the wall', W / 2, 18, { align: 'center', size: 12.5, w: 800, color: C.red }); K.tick('noramp'); }
+      else rich(c, syn.E >= 7000 ? 'full energy: 7 TeV (B ramped to 8.3 T)' : syn.run ? 'ramping: B and the RF frequency rise as the energy rises' : 'press Fire', W / 2, 18, { align: 'center', size: 13, w: 700, color: syn.E >= 7000 ? C.green : C.ink2 });
+      if (syn.E >= 7000 && syn.ramp) K.tick('ramp');
+      if (!narrow) { const bx = W * 0.76; let y = H * 0.2; for (const [a, b2] of [['beam energy', syn.E >= 1000 ? `${fix(syn.E / 1000, 2)} TeV` : `${fix(syn.E, 0)} GeV`], ['bending field B', `${fix(Bt, 2)} T`], ['radius', syn.ramp ? 'fixed' : 'growing!']]) { rich(c, a, bx, y, { size: 11, color: C.muted }); rich(c, b2, bx, y + 17, { size: 14, w: 800, mono: true, color: C.ink }); y += 50; } }
+      if (syn.run) { hist.push([hist.length, Bt]); if (hist.length > 300) hist.shift(); }
+      S2.begin(); const pl = new Plot(S2, { xmin: 0, xmax: Math.max(60, hist.length), ymin: 0, ymax: 9, xlabel: 'time (frames)', ylabel: '*B* / T', pad: { l: 52, r: 14, t: 10, b: 36 } });
+      pl.axes(); pl.curve(hist, { color: C.blue, width: 2.2 }); pl.label(2, 8, 'B ramps up with the energy: r = mv/Bq stays fixed', { size: 11, w: 600, color: C.ink2 });
+      ro.set('a', 'synchrotron'); ro.set('b', `${fix(Bt, 2)} T`); ro.set('c', syn.E >= 1000 ? `${fix(syn.E / 1000, 2)} TeV` : `${fix(syn.E, 0)} GeV`);
     }
-  }, [S]);
+  }, [S, S2]);
   const g = Group(P.side, 'Accelerator');
-  Seg(g, { options: [['linac', 'Linear accelerator'], ['sync', 'Synchrotron']], value: mode, onchange: v => { mode = v; gl.hidden = v !== 'linac'; } });
-  const gl = el('div', { class: 'grp' }); g.append(gl);
-  Slider(gl, { id: 'la-V', label: 'Gap pd', min: 0.1, max: 2, step: 0.1, value: V / 1e6, unit: 'MV', fmt: v => fix(v, 1), oninput: v => V = v * 1e6 });
-  Slider(gl, { id: 'la-f', label: 'RF frequency', min: 50, max: 400, step: 10, value: f / 1e6, unit: 'MHz', fmt: v => fix(v, 0), oninput: v => f = v * 1e6 });
-  Slider(gl, { id: 'la-n', label: 'Number of tubes', min: 3, max: 14, step: 1, value: n, fmt: v => fix(v, 0), oninput: v => n = v });
-  const ro = Readout(Group(P.side, 'Exit beam'), [['E', 'Final energy', 'hl'], ['v', 'Final speed'], ['L', 'Last tube length']]);
-  Note(P.side, 'Linac: the pd between neighbouring tubes alternates, so every gap accelerates the particle. Synchrotron: the ring radius is fixed, so the magnetic field and the RF frequency are increased together as the particles gain energy.');
-  Card(P.below, 'Linac, cyclotron & synchrotron (5.7.1, 5.7.3)', list(['<b>Linear accelerator:</b> a line of drift tubes connected alternately to a high-frequency supply. Inside a tube there is no field; in each gap the particle is accelerated. Tube lengths increase so the transit time is always half a period.', '<b>Cyclotron:</b> compact, fixed frequency, but limited by relativistic effects and needs a huge magnet for high energy.', '<b>Synchrotron:</b> particles circulate in a ring of fixed radius; bending-magnet field and RF frequency are increased in step with the particle energy. Reaches very high energies (the LHC: 6.8 TeV per proton).', 'Synchrotron advantages: fixed radius so magnets only needed around a ring; can accelerate to relativistic speeds.', 'Colliding beams (head-on) make far more energy available for creating new particles than a beam hitting a fixed target.']));
+  Seg(g, { options: [['linac', 'Linear accelerator'], ['syn', 'Synchrotron']], value: mode, onchange: v => { mode = v; hist = []; K.show(v === 'linac' ? 'gaps' : 'ring'); } });
+  Switch(g, { label: 'Linac: equal-length tubes', value: false, onchange: v => { equal = v; lin = null; hist = []; K.show('longer'); } });
+  Switch(g, { label: 'Synchrotron: ramp the magnets', value: true, onchange: v => { syn.ramp = v; K.show('ring'); } });
+  Btns(g).append(el('button', { class: 'btn pri', type: 'button', onclick: () => { hist = []; if (mode === 'linac') { lin = { t: 0, n: 0, E: 0.2, bad: false }; hist.push([0, 0.2]); } else { syn = { E: 0.45, E0: 0.45, B0: 0.45 / 7000 * 8.3, r: 1, ramp: syn.ramp, run: true, lost: false, a: 0 }; } } }, 'Fire'));
+  const ro = Readout(Group(P.side, 'Machine'), [['a', 'Type'], ['b', 'Tube lengths / field', 'hl'], ['c', 'Energy']]);
+  K.panel('Tap a tube, gap, magnet or cavity');
+  K.tiles('5.7.1, 5.7.3 · Linac and synchrotron', `<table class="tbl" style="margin-top:10px"><tr><th></th><th>Linac</th><th>Cyclotron</th><th>Synchrotron</th></tr><tr><td>path</td><td>straight line</td><td>spiral</td><td>circle of fixed radius</td></tr><tr><td>accelerated by</td><td>a.c. pd across gaps between drift tubes</td><td>a.c. pd across the gap between the dees</td><td>RF cavities</td></tr><tr><td>magnetic field</td><td>none</td><td>constant</td><td>increased as energy rises</td></tr><tr><td>a.c. frequency</td><td>constant</td><td>constant, f = Bq/2πm</td><td>increased</td></tr><tr><td>energy limit</td><td>length</td><td>dee radius and relativity</td><td>magnet strength: highest energies</td></tr></table>`);
+  Drill(P.below, { title: 'Accelerators drill', cls: 'wide', gens: [
+    () => ({ q: 'Why do the drift tubes in a linac get longer along the accelerator?', options: ['The particle speeds up but must spend the same time (half a period) in each tube', 'To give a bigger accelerating pd', 'Because the a.c. frequency increases', 'To keep the particle in a straight line'], correct: 0, why: 'Constant time per tube at increasing speed means increasing length.' }),
+    () => ({ q: 'Why is there no force on the particle while it is inside a drift tube?', options: ['There is no electric field inside a hollow conductor', 'The magnetic field cancels the electric field', 'The particle moves too fast', 'The pd is zero at that moment'], correct: 0, why: 'The field is only in the gaps.' }),
+    () => ({ q: 'In a synchrotron, why must B be increased as the particles gain energy?', options: ['To keep the radius r = mv/Bq constant', 'To accelerate the particles', 'To reduce the frequency', 'To stop them spiralling inwards'], correct: 0, why: 'v rises, so B must rise to keep r fixed.' }),
+    () => ({ q: 'Which accelerator uses a magnetic field that stays constant?', options: ['Cyclotron', 'Synchrotron', 'Linac', 'All three'], correct: 0, why: 'The linac has no magnetic field; the synchrotron ramps it.' }),
+    () => { const V = randi(1, 5) * 100, n = randi(5, 40); return { q: `A proton crosses <b>${n}</b> gaps of a linac, each with a pd of <b>${V} kV</b>. Find its kinetic energy gained in MeV.`, a: n * V / 1000, unit: 'MeV', steps: ['Each gap: ΔE = qV = ' + V + ' keV', `Total = ${n} × ${V} keV = ${fix(n * V / 1000, 2)} MeV`] }; },
+  ] });
 }
 
 topic({
@@ -8606,8 +9427,8 @@ topic({
     ['5.7.3', 'describe the principles of operation of a synchrotron and compare the three types of accelerator', 'linac'],
   ],
   labs: [
-    { id: 'cyclotron', title: 'Cyclotron', hint: 'stay in resonance', spec: ['5.7.2'], mount: mountCyclotron },
-    { id: 'linac', title: 'Linac & synchrotron', hint: 'longer tubes, ramped fields', spec: ['5.7.1', '5.7.3'], mount: mountLinac },
+    { id: 'cyclotron', title: 'Cyclotron', hint: 'stay in resonance', spec: ['5.7.2'], mount: mountCyclotron, noFill: true },
+    { id: 'linac', title: 'Linac & synchrotron', hint: 'longer tubes, ramped fields', spec: ['5.7.1', '5.7.3'], mount: mountLinac, noFill: true },
   ],
   equations: [['f = \\frac{Bq}{2\\pi m}', ''], ['E_k = \\frac{(BqR)^2}{2m}', ''], ['\\Delta E = qV', 'per gap']],
   traps: ['Cyclotron frequency does not depend on speed or radius (non-relativistic).', 'Linac tubes get longer because the particle is faster, not because the frequency changes.', 'No electric field inside a drift tube or a dee.', 'Synchrotron: radius fixed, B and f increase.'],
@@ -8638,37 +9459,78 @@ const keyOf = qs => { const qq = qs.filter(q => !q.includes('̄')).sort(), aa = 
 
 const KN = {}; for (const kk in KNOWN) KN[keyOf(kk.normalize("NFD").match(/[uds]\u0304?/g))] = KNOWN[kk];
 /* ---------- Lab A: quark builder ---------- */
+const QTERMS = {
+  hadron: ['Hadrons', 'Particles that <b>feel the strong force</b>. They are made of quarks: <b>baryons</b> (three quarks) and <b>mesons</b> (a quark and an antiquark).'],
+  baryon: ['Baryons', '<b>Three quarks</b>, baryon number +1. Proton p = uud (charge +1), neutron n = udd (charge 0). The proton is the only stable baryon.'],
+  meson: ['Mesons', 'A <b>quark and an antiquark</b>, baryon number 0. e.g. π⁺ = ud̄, π⁻ = dū, K⁺ = us̄.'],
+  quarks: ['The u, d and s quarks', 'up: charge +⅔e, B = +⅓. down: −⅓e, B = +⅓. strange: −⅓e, B = +⅓, strangeness −1. Antiquarks have the <b>opposite</b> charge, baryon number and strangeness.'],
+  anti: ['Antiparticles', 'Every particle has an antiparticle with the <b>same mass</b> but <b>opposite charge</b> (and opposite baryon and lepton number). Antiproton p̄ = ūūd̄.'],
+  lepton: ['Leptons', 'Fundamental particles that <b>do not feel the strong force</b>: electron, muon, tau and their neutrinos. Not made of quarks.'],
+  confine: ['Quark confinement', 'Quarks are never found alone. Only <b>qqq</b>, <b>q̄q̄q̄</b> and <b>qq̄</b> combinations exist: the charge always comes out a whole number.'],
+};
+const QMISSIONS = [
+  ['p', 'Build a <b>proton</b>', 'baryon'],
+  ['n', 'Build a <b>neutron</b>', 'baryon'],
+  ['pi', 'Build any <b>meson</b>', 'meson'],
+  ['pbar', 'Build the <b>antiproton</b>', 'anti'],
+  ['s', 'Build a hadron containing a <b>strange</b> quark', 'quarks'],
+  ['bad', 'Try two quarks (qq): <b>not allowed</b>', 'confine'],
+];
 function mountQuarks(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 2, minH: 300, maxH: 420, mobileAspect: 0.72 });
-  let bag = ['u', 'u', 'd'], t = 0;
+  const S = L.stage(P.stageBox, { aspect: 2, minH: 320, maxH: 440, mobileAspect: 0.85 });
+  let bag = [], t = 0, pos = [], since = 0;
+  const K = A2Kit(P, { key: 'a2-quarks', terms: QTERMS, missions: QMISSIONS, first: 'hadron' });
+  const add = q => { if (bag.length < 3) bag.push(q); K.show(q.includes('̄') ? 'anti' : 'quarks'); evaluate(); };
+  function evaluate() {
+    const nq = bag.filter(q => !q.includes('̄')).length, na = bag.length - nq, k = KN[keyOf(bag)];
+    if (bag.length === 3 && nq === 3) { if (k && k[0].startsWith('proton')) K.tick('p'); if (k && k[0].startsWith('neutron')) K.tick('n'); }
+    if (bag.length === 2 && nq === 1 && na === 1) K.tick('pi');
+    if (bag.length === 3 && na === 3 && k && k[0].startsWith('antiproton')) K.tick('pbar');
+    if (((bag.length === 3 && (nq === 3 || na === 3)) || (bag.length === 2 && nq === 1)) && bag.some(q => q[0] === 's')) K.tick('s');
+    if (bag.length === 2 && (nq === 2 || na === 2)) K.show('confine');
+    since = 0;
+  }
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const i = pos.findIndex(p => hyp(x - p[0], y - p[1]) < 26); return i >= 0 ? i : 'bg'; },
+    down: k2 => { if (k2 === 'bg') { K.show(bag.length === 3 ? 'baryon' : bag.length === 2 ? 'meson' : 'hadron'); return; } bag.splice(k2, 1); since = 0; K.show('quarks'); },
+  });
   L.loop(dt => {
-    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560, cx = narrow ? W / 2 : W * 0.32, cy = narrow ? H * 0.3 : H * 0.52, R = narrow ? Math.min(H * 0.22, W * 0.3) : Math.min(H * 0.36, W * 0.2);
-    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fillStyle = alpha(C.violet, .08); c.fill(); c.strokeStyle = alpha(C.violet, .5); c.lineWidth = 2; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
+    since += dt; if (bag.length === 2 && bag.filter(q => !q.includes('̄')).length !== 1 && since > 1.5) K.tick('bad');
+    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560, cx = narrow ? W / 2 : W * 0.3, cy = narrow ? H * 0.27 : H * 0.5, R = narrow ? Math.min(H * 0.2, W * 0.3) : Math.min(H * 0.36, W * 0.2);
+    c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fillStyle = alpha(C.violet, .07); c.fill(); c.strokeStyle = alpha(C.violet, .5); c.lineWidth = 2; c.setLineDash([6, 5]); c.stroke(); c.setLineDash([]);
     const cols = { u: C.red, d: C.blue, s: C.green };
-    bag.forEach((q, i) => { const a = i / Math.max(1, bag.length) * TAU + t * 0.8, rr = bag.length > 1 ? R * 0.45 : 0, x = cx + rr * Math.cos(a), y = cy + rr * Math.sin(a); const anti = q.includes('̄'); dot(c, x, y, 24, anti ? C.paper2 : cols[q[0]], cols[q[0]]); if (anti) { c.lineWidth = 3; c.strokeStyle = cols[q[0]]; c.beginPath(); c.arc(x, y, 24, 0, TAU); c.stroke(); } rich(c, q, x, y, { align: 'center', size: 18, w: 800, color: anti ? cols[q[0]] : C.paper2 }); });
-    // gluon squiggles
-    for (let i = 0; i < bag.length; i++) for (let j = i + 1; j < bag.length; j++) { const a1 = i / bag.length * TAU + t * 0.8, a2 = j / bag.length * TAU + t * 0.8, rr = R * 0.45; const x1 = cx + rr * Math.cos(a1), y1 = cy + rr * Math.sin(a1), x2 = cx + rr * Math.cos(a2), y2 = cy + rr * Math.sin(a2); const pts = []; for (let k = 0; k <= 30; k++) { const f = k / 30, px = lerp(x1, x2, f), py = lerp(y1, y2, f), nx = -(y2 - y1) / hyp(x2 - x1, y2 - y1), ny = (x2 - x1) / hyp(x2 - x1, y2 - y1), o = Math.sin(f * 30 + t * 8) * 4 * Math.sin(f * Math.PI); pts.push([px + nx * o, py + ny * o]); } line(c, pts, { color: alpha(C.orange, .6), width: 1.2 }); }
+    pos = bag.map((q, i) => { const a = i / Math.max(1, bag.length) * TAU + t * 0.7, rr = bag.length > 1 ? R * 0.45 : 0; return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)]; });
+    for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) { const [x1, y1] = pos[i], [x2, y2] = pos[j], L2 = hyp(x2 - x1, y2 - y1) || 1, pts = []; for (let k = 0; k <= 30; k++) { const f = k / 30, o = Math.sin(f * 30 + t * 8) * 4 * Math.sin(f * Math.PI); pts.push([lerp(x1, x2, f) - (y2 - y1) / L2 * o, lerp(y1, y2, f) + (x2 - x1) / L2 * o]); } line(c, pts, { color: alpha(C.orange, 0.7), width: 1.6 }); }
+    bag.forEach((q, i) => { const [x, y] = pos[i], anti = q.includes('̄'), col = cols[q[0]]; dot(c, x, y, 24, anti ? C.paper2 : col, col); if (anti) { c.lineWidth = 3; c.strokeStyle = col; c.beginPath(); c.arc(x, y, 24, 0, TAU); c.stroke(); } rich(c, q, x, y, { align: 'center', size: 18, w: 800, color: anti ? col : '#fff' }); });
+    if (!bag.length) rich(c, 'add quarks →', cx, cy, { align: 'center', size: 13, w: 700, color: C.muted });
+    else rich(c, 'tap a quark to remove it · gluons hold them together', cx, cy + R + 18, { align: 'center', size: 10.5, color: C.muted });
     const tot = bag.reduce((a, q) => { const p = qprops(q); return [a[0] + p[0], a[1] + p[1], a[2] + p[2]]; }, [0, 0, 0]);
     const nq = bag.filter(q => !q.includes('̄')).length, na = bag.length - nq;
-    let kind = 'not an allowed hadron', name = '';
+    let kind = bag.length ? 'not an allowed hadron' : '—', name = '';
     if (bag.length === 3 && (nq === 3 || na === 3)) kind = nq === 3 ? 'baryon (qqq)' : 'antibaryon (q̄q̄q̄)';
     else if (bag.length === 2 && nq === 1 && na === 1) kind = 'meson (qq̄)';
-    const k = KN[keyOf(bag)]; if (k && kind !== 'not an allowed hadron') name = k[0];
-    const tx = narrow ? 18 : W * 0.62, vx = narrow ? Math.min(W * 0.45, 170) : 170; let y = narrow ? cy + R + 40 : H * 0.2;
-    const row = (a, b, col) => { rich(c, a, tx, y, { size: 13, color: C.ink2 }); rich(c, b, tx + vx, y, { size: 14, w: 700, mono: true, color: col || C.ink }); y += narrow ? 26 : 30; };
-    rich(c, name || (kind.startsWith('not') ? 'no such particle' : 'a hadron (unnamed here)'), tx, y - 10, { size: 18, w: 800, color: kind.startsWith('not') ? C.red : C.violet }); y += 26;
-    row('type', kind, kind.startsWith('not') ? C.red : C.green); row('charge / e', fr(tot[0])); row('baryon number', fr(tot[1])); row('strangeness', fr(tot[2]));
-    rich(c, 'quarks are confined: only qqq, q̄q̄q̄ and qq̄ combinations exist freely', W / 2, H - 12, { align: 'center', size: 11.5, color: C.muted });
+    const k = KN[keyOf(bag)]; if (k && !kind.startsWith('not')) name = k[0];
+    const tx = narrow ? 18 : W * 0.58, vx = narrow ? Math.min(W * 0.48, 170) : 180; let y = narrow ? cy + R + 46 : H * 0.18;
+    const row = (a, b, col) => { rich(c, a, tx, y, { size: 13, color: C.ink2 }); rich(c, b, tx + vx, y, { size: 14, w: 700, mono: true, color: col || C.ink }); y += narrow ? 25 : 30; };
+    rich(c, !bag.length ? 'empty' : name || (kind.startsWith('not') ? 'no such particle' : 'a hadron (unnamed here)'), tx, y - 8, { size: 18, w: 800, color: kind.startsWith('not') ? C.red : C.violet }); y += 28;
+    row('type', kind, kind.startsWith('not') ? C.red : C.green); row('charge / e', bag.length ? fr(tot[0]) : '—'); row('baryon number', bag.length ? fr(tot[1]) : '—'); row('strangeness', bag.length ? fr(tot[2]) : '—');
   }, [S]);
-  const g = Group(P.side, 'Add quarks');
-  const bq = Btns(g); for (const q of ['u', 'd', 's']) Btn(bq, q, () => { if (bag.length < 3) bag.push(q); }, 'pri');
-  const ba = Btns(g); for (const q of ['u', 'd', 's']) Btn(ba, BAR(q), () => { if (bag.length < 3) bag.push(BAR(q)); });
-  const bc = Btns(g); Btn(bc, 'Remove last', () => bag.pop()); Btn(bc, 'Clear', () => bag = []);
-  const bp = Btns(Group(P.side, 'Presets')); [['p', ['u', 'u', 'd']], ['n', ['u', 'd', 'd']], ['π⁺', ['u', BAR('d')]], ['K⁻', ['s', BAR('u')]], ['p̄', [BAR('u'), BAR('u'), BAR('d')]]].forEach(([n, qs]) => Btn(bp, n, () => bag = qs.slice()));
-  Card(P.below, 'Quarks (5.8.2)', `<table class="tbl"><tr><th>quark</th><th>charge / e</th><th>baryon no.</th><th>strangeness</th></tr><tr><td>up u</td><td>+2/3</td><td>+1/3</td><td>0</td></tr><tr><td>down d</td><td>−1/3</td><td>+1/3</td><td>0</td></tr><tr><td>strange s</td><td>−1/3</td><td>+1/3</td><td>−1</td></tr></table><p style="margin-top:8px">Antiquarks have the opposite charge, baryon number and strangeness.</p>`);
-  Card(P.below, 'Classification (5.8.1)', list(['<b>Hadrons</b> feel the strong force and are made of quarks: <b>baryons</b> (three quarks, e.g. p = uud, n = udd) and <b>mesons</b> (quark + antiquark, e.g. π⁺ = ud̄).', '<b>Leptons</b> are fundamental and do not feel the strong force: electron, muon, tau and their neutrinos.', 'Every particle has an <b>antiparticle</b> with the same mass and opposite charge (and opposite baryon/lepton number).', 'The proton is the only stable baryon; free neutrons decay (half-life ≈ 10 min).']));
+  const g = Group(P.side, 'Add quarks (tap one on the stage to remove it)');
+  const bq = Btns(g); for (const q of ['u', 'd', 's']) Btn(bq, q, () => add(q), 'pri');
+  const ba = Btns(g); for (const q of ['u', 'd', 's']) Btn(ba, BAR(q), () => add(BAR(q)));
+  Btns(g).append(el('button', { class: 'btn', type: 'button', onclick: () => { bag = []; since = 0; } }, 'Clear'));
+  K.panel('Tap the particle or a quark');
+  K.tiles('5.8.1–5.8.2 · Hadrons, leptons and quarks', `<table class="tbl" style="margin-top:10px"><tr><th>quark</th><th>charge / e</th><th>baryon no.</th><th>strangeness</th></tr><tr><td>up u</td><td>+2/3</td><td>+1/3</td><td>0</td></tr><tr><td>down d</td><td>−1/3</td><td>+1/3</td><td>0</td></tr><tr><td>strange s</td><td>−1/3</td><td>+1/3</td><td>−1</td></tr></table>`);
   Sorter(P.below, { cats: [['b', 'Baryon'], ['m', 'Meson'], ['l', 'Lepton']], items: [
     { t: 'proton', c: 'b' }, { t: 'electron', c: 'l' }, { t: 'π⁰ pion', c: 'm' }, { t: 'neutron', c: 'b' }, { t: 'muon', c: 'l' }, { t: 'K⁺ kaon', c: 'm' }, { t: 'electron neutrino', c: 'l' }, { t: 'Λ lambda (uds)', c: 'b' }, { t: 'positron', c: 'l', why: 'antielectron: still a lepton' }, { t: 'π⁻ (dū)', c: 'm' },
+  ] });
+  Drill(P.below, { title: 'Quarks drill', cls: 'wide', gens: [
+    () => { const it = pick([['uud', '+1'], ['udd', '0'], ['ud̄', '+1'], ['dū', '−1'], ['uds', '0'], ['sss', '−1'], ['us̄', '+1'], ['dds', '−1']]); return { q: `What is the charge of the hadron <b>${it[0]}</b>?`, options: ['+1', '0', '−1', '+2'], correct: ['+1', '0', '−1', '+2'].indexOf(it[1]), why: 'Add the quark charges: u = +⅔, d = s = −⅓; antiquarks opposite.' }; },
+    () => ({ q: 'What is the quark composition of a neutron?', options: ['udd', 'uud', 'ud̄', 'uds'], correct: 0, why: 'Charge +⅔ − ⅓ − ⅓ = 0.' }),
+    () => ({ q: 'A meson consists of…', options: ['a quark and an antiquark', 'three quarks', 'three antiquarks', 'two quarks'], correct: 0, why: 'Mesons are qq̄; baryon number 0.' }),
+    () => ({ q: 'Which of these is a lepton?', options: ['muon', 'pion', 'proton', 'kaon'], correct: 0, why: 'Leptons don’t feel the strong force and aren’t made of quarks.' }),
+    () => ({ q: 'How does an antiparticle compare with its particle?', options: ['Same mass, opposite charge', 'Opposite mass, same charge', 'Same mass and charge', 'Zero mass'], correct: 0, why: 'Also opposite baryon and lepton numbers.' }),
   ] });
 }
 
@@ -8685,74 +9547,144 @@ function check(rx) {
   const bad = names.filter((_, i) => i < 4 && L[i] !== R[i]);
   return { L, R, bad, strange: L[4] !== R[4] };
 }
+const KTERMS2 = {
+  charge: ['Conservation of charge', 'The total charge before = the total charge after, in <b>every</b> interaction.'],
+  baryon: ['Conservation of baryon number', 'Baryons +1, antibaryons −1, mesons and leptons 0 (each quark +⅓). The total never changes.'],
+  lepton: ['Conservation of lepton number', 'Leptons +1, antileptons −1, everything else 0. In β⁻ decay the electron (+1) is balanced by an <b>antineutrino</b> (−1). Electron and muon lepton numbers are each conserved.'],
+  annih: ['Annihilation', 'A particle meets its antiparticle and their <b>total energy</b> (rest energy + kinetic) becomes <b>two γ photons</b>, going in opposite directions to conserve momentum. e⁻ + e⁺ → γ + γ, each photon ≥ 0.511 MeV.'],
+  pair: ['Pair production', 'A γ photon with energy of at least <b>2mₑc² = 1.022 MeV</b>, near a nucleus, becomes an electron and a positron. Any extra energy becomes their kinetic energy.'],
+};
+const KMISSIONS2 = [
+  ['three', 'Judge <b>3 reactions</b> correctly in a row', 'charge'],
+  ['beta', 'Find a <b>β⁻ decay</b> that is allowed', 'lepton'],
+  ['bviol', 'Spot a <b>baryon-number</b> violation', 'baryon'],
+  ['annih', 'Annihilate an electron and a <b>positron</b>', 'annih'],
+  ['below', 'Pair production <b>below 1.022 MeV</b>: nothing happens', 'pair'],
+  ['above', 'Give the photon enough energy to make a <b>pair</b>', 'pair'],
+];
 function mountConserve(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 2.1, minH: 280, maxH: 400, mobileAspect: 1.1 });
-  let mode = 'annihilate', t = 0, Ek = 0;
-  const me = 0.511; // MeV
+  const S = L.stage(P.stageBox, { aspect: 2.05, minH: 300, maxH: 430, mobileAspect: 0.9 });
+  let mode = 'check', t = 0, Ek = 0, Eg = 1.5, rx = REACTIONS[2], verdict = null, streak = 0;
+  const me2 = 0.511;
+  const K = A2Kit(P, { key: 'a2-conserve', terms: KTERMS2, missions: KMISSIONS2, first: 'charge' });
+  let G0 = null;
+  Pointer(S, { scroll: true, hit: (x, y) => { const g = G0; if (!g || mode !== 'check') return 'bg'; for (const [k2, r] of g.rows) if (y > r - 14 && y < r + 14) return k2; return 'bg'; }, down: k2 => { if (k2 === 'bg') K.show(mode === 'check' ? 'charge' : mode === 'annihilate' ? 'annih' : 'pair'); else K.show(k2); } });
+  function judge(ans) {
+    const r = check(rx), ok = r.bad.length === 0; verdict = { ans, right: ans === ok, r };
+    if (verdict.right) { streak++; if (streak >= 3) K.tick('three'); if (ok && rx.startsWith('n →') && rx.includes('ν̄ₑ')) K.tick('beta'); if (!ok && r.bad.includes('baryon number')) K.tick('bviol'); } else streak = 0;
+    K.show(ok ? 'charge' : r.bad[0] === 'charge' ? 'charge' : r.bad[0] === 'baryon number' ? 'baryon' : 'lepton');
+  }
   L.loop(dt => {
     t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cy = H / 2, tt = (t % 4) / 4;
-    if (mode === 'annihilate') {
-      const x1 = W * 0.1 + tt * W * 0.35 * 1.0, x2 = W * 0.9 - tt * W * 0.35;
-      if (tt < 0.5) { dot(c, W * 0.1 + tt * W * 0.8, cy, 9, C.blue); rich(c, 'e⁻', W * 0.1 + tt * W * 0.8, cy - 20, { align: 'center', size: 13, w: 700, color: C.blue }); dot(c, W * 0.9 - tt * W * 0.8, cy, 9, C.red); rich(c, 'e⁺', W * 0.9 - tt * W * 0.8, cy - 20, { align: 'center', size: 13, w: 700, color: C.red }); }
-      else { const f = (tt - 0.5) * 2; for (const s of [-1, 1]) { const px = W / 2 + s * f * W * 0.3, py = cy - s * f * H * 0.25; const pts = []; for (let k = -16; k <= 16; k++) pts.push([px + k * 0.9, py + k * 0.6 * -s + 5 * Math.sin(k / 2)]); line(c, pts, { color: C.orange, width: 2 }); rich(c, 'γ', px + 18, py, { size: 14, w: 700, color: C.orange }); } }
-      const Eg = me + Ek / 2, lam = 6.63e-34 * 3e8 / (Eg * 1.6e-13);
-      rich(c, `annihilation: each photon carries ${fix(Eg, 3)} MeV (λ = ${sci(lam, 3)} m)`, W / 2, 22, { align: 'center', size: 13, w: 700, color: C.ink2 });
-      rich(c, 'two photons in opposite directions conserve momentum', W / 2, H - 14, { align: 'center', size: 11.5, color: C.muted });
+    if (mode === 'check') {
+      const r = check(rx), show = !!verdict;
+      rich(c, rx, W / 2, H * 0.14, { align: 'center', size: Math.min(26, W / 18), w: 800, color: C.ink });
+      const rows = [['charge', 0, 'charge'], ['baryon', 1, 'baryon number'], ['lepton', 2, 'lepton number (e)'], ['lepton', 3, 'lepton number (μ)']];
+      const x1 = W * 0.18, x2 = W * 0.55, x3 = W * 0.72, x4 = W * 0.86; let y = H * 0.34; const hitRows = [];
+      rich(c, 'before', x2, y - 26, { align: 'center', size: 11, w: 700, color: C.muted }); rich(c, 'after', x3, y - 26, { align: 'center', size: 11, w: 700, color: C.muted });
+      for (const [k2, i, nm] of rows) { const okk = r.L[i] === r.R[i]; rich(c, nm, x1, y, { size: 13, color: C.ink2 }); rich(c, show ? String(r.L[i]).replace('-', '−') : '?', x2, y, { align: 'center', size: 15, w: 800, mono: true, color: C.ink }); rich(c, show ? String(r.R[i]).replace('-', '−') : '?', x3, y, { align: 'center', size: 15, w: 800, mono: true, color: C.ink }); if (show) rich(c, okk ? '✓' : '✗', x4, y, { align: 'center', size: 17, w: 900, color: okk ? C.green : C.red }); hitRows.push([k2, y]); y += H * 0.13; }
+      G0 = { rows: hitRows };
+      if (verdict) rich(c, verdict.right ? `✓ Right: ${r.bad.length ? 'violates ' + r.bad.join(' and ') : 'allowed'}${r.strange && !r.bad.length ? ' (strangeness changes, so it’s weak)' : ''}` : `✗ No: ${r.bad.length ? 'it violates ' + r.bad.join(' and ') : 'everything is conserved, so it is allowed'}`, W / 2, H - 18, { align: 'center', size: 13, w: 800, color: verdict.right ? C.green : C.red, bg: alpha(C.paper2, 0.9) });
+      else rich(c, 'Allowed or not? Decide, then check the tally', W / 2, H - 18, { align: 'center', size: 12, color: C.muted });
+    } else if (mode === 'annihilate') {
+      if (tt < 0.5) { const f = tt * 2; dot(c, W * 0.1 + f * W * 0.4, cy, 9, C.blue); rich(c, 'e⁻', W * 0.1 + f * W * 0.4, cy - 20, { align: 'center', size: 13, w: 700, color: C.blue }); dot(c, W * 0.9 - f * W * 0.4, cy, 9, C.red); rich(c, 'e⁺', W * 0.9 - f * W * 0.4, cy - 20, { align: 'center', size: 13, w: 700, color: C.red }); }
+      else { const f = (tt - 0.5) * 2; if (f < 0.15) dot(c, W / 2, cy, 26 * (1 - f / 0.15) + 4, alpha('#ffd479', 0.9)); for (const s of [-1, 1]) { const px = W / 2 + s * f * W * 0.36, py = cy - s * f * H * 0.3, pts = []; for (let k = -16; k <= 16; k++) { const u = k / 16; pts.push([px - s * u * 18 + Math.sin(k * 0.9) * 4 * 0.6, py + s * u * 15 + Math.cos(k * 0.9) * 4 * 0.8]); } line(c, pts, { color: C.orange, width: 2.2 }); rich(c, 'γ', px + 18, py, { size: 15, w: 800, color: C.orange }); } K.tick('annih'); }
+      const Eph = me2 + Ek / 2;
+      rich(c, `each photon: ${fix(Eph, 3)} MeV = 0.511 MeV rest energy + ${fix(Ek / 2, 3)} MeV kinetic`, W / 2, 20, { align: 'center', size: 13, w: 700, color: C.ink2 });
+      rich(c, 'two photons in opposite directions: momentum is conserved', W / 2, H - 14, { align: 'center', size: 11.5, color: C.muted });
     } else {
-      const Eg = 2 * me + Ek, f = tt;
-      const nx = W * 0.5, ny = cy; dot(c, nx, ny, 12, C.ink2); rich(c, 'nucleus', nx, ny + 24, { align: 'center', size: 11, color: C.muted });
-      if (f < 0.4) { const px = W * 0.08 + f / 0.4 * (nx - W * 0.08 - 16); const pts = []; for (let k = -18; k <= 18; k++) pts.push([px + k, ny + 5 * Math.sin(k / 2)]); line(c, pts, { color: C.orange, width: 2 }); rich(c, `γ ${fix(Eg, 2)} MeV`, px, ny - 18, { align: 'center', size: 12.5, w: 700, color: C.orange }); }
-      else { const g2 = (f - 0.4) / 0.6, R = 50 + Ek * 20; for (const s of [-1, 1]) { const pts = []; for (let k = 0; k <= 60 * g2; k++) { const a = k / 60 * 5; const r2 = R * Math.exp(-a * 0.25); pts.push([nx + s * r2 * Math.sin(a), ny - r2 + r2 * Math.cos(a)]); } line(c, pts, { color: s < 0 ? C.blue : C.red, width: 2 }); } rich(c, 'e⁻ and e⁺ spiral opposite ways in a magnetic field', W / 2, H - 14, { align: 'center', size: 11.5, color: C.muted }); }
-      rich(c, `pair production needs at least 2 × 0.511 = 1.022 MeV; extra ${fix(Ek, 2)} MeV becomes kinetic energy`, W / 2, 22, { align: 'center', size: 13, w: 700, color: C.ink2 });
+      const nx = W * 0.55, ny = cy, enough = Eg >= 1.022;
+      dot(c, nx, ny, 13, C.ink2); rich(c, 'nucleus', nx, ny + 26, { align: 'center', size: 11, color: C.muted });
+      if (tt < 0.45 || !enough) { const f = Math.min(tt / 0.45, 1), px = W * 0.06 + f * (nx - W * 0.06 - 16) * (enough ? 1 : 1.6); const pts = []; for (let k = -18; k <= 18; k++) pts.push([px + k, ny + 5 * Math.sin(k / 2)]); if (px < W) { line(c, pts, { color: C.orange, width: 2.2 }); rich(c, `γ ${fix(Eg, 2)} MeV`, px, ny - 20, { align: 'center', size: 12.5, w: 700, color: C.orange }); } if (!enough && tt > 0.5) { rich(c, 'below 1.022 MeV: not enough energy to make two 0.511 MeV particles', W / 2, 20, { align: 'center', size: 12.5, w: 800, color: C.red }); K.tick('below'); } }
+      else { const g2 = (tt - 0.45) / 0.55, R0 = 40 + (Eg - 1.022) * 40; for (const s of [-1, 1]) { const pts = []; for (let k = 0; k <= 60 * g2; k++) { const a = k / 60 * 5, r2 = R0 * Math.exp(-a * 0.25); pts.push([nx + s * r2 * Math.sin(a), ny - r2 + r2 * Math.cos(a)]); } line(c, pts, { color: s < 0 ? C.blue : C.red, width: 2.2 }); } rich(c, 'e⁻', nx - R0 - 10, ny - R0, { size: 13, w: 800, color: C.blue }); rich(c, 'e⁺', nx + R0 + 4, ny - R0, { size: 13, w: 800, color: C.red }); K.tick('above'); rich(c, `pair made: 1.022 MeV of rest energy + ${fix(Eg - 1.022, 2)} MeV kinetic`, W / 2, 20, { align: 'center', size: 12.5, w: 800, color: C.green }); }
+      rich(c, 'in a magnetic field the electron and positron curl opposite ways', W / 2, H - 14, { align: 'center', size: 11.5, color: C.muted });
     }
   }, [S]);
-  const g = Group(P.side, 'Process');
-  Seg(g, { options: [['annihilate', 'Annihilation'], ['pair', 'Pair production']], value: mode, onchange: v => mode = v });
-  Slider(g, { id: 'pp-k', label: 'Extra kinetic energy', min: 0, max: 3, step: 0.05, value: 0, unit: 'MeV', fmt: v => fix(v, 2), oninput: v => Ek = v });
-  Note(P.side, 'In every interaction <b>charge</b>, <b>baryon number</b> and <b>lepton number</b> are conserved (as are energy and momentum). Strangeness is conserved in strong interactions but can change in weak ones.');
-  Card(P.below, 'Conservation laws (5.8.4)', list(['Charge: always conserved.', 'Baryon number: +1 for baryons, −1 for antibaryons, 0 for mesons and leptons; ±⅓ per quark.', 'Lepton number: +1 for leptons, −1 for antileptons (conserved separately for electron and muon families).', 'Pair production: a photon of at least 2mₑc² (1.022 MeV) near a nucleus becomes an electron and a positron.', 'Annihilation: a particle and its antiparticle meet and their total energy (rest + kinetic) becomes two photons.']));
-  const drill = () => { const rx = pick(REACTIONS), r = check(rx); const ok = r.bad.length === 0; const opts = ['Allowed', 'Violates charge', 'Violates baryon number', 'Violates lepton number']; const ans = ok ? 0 : r.bad[0] === 'charge' ? 1 : r.bad[0] === 'baryon number' ? 2 : 3; return { q: `Is this reaction possible?<br><b style="font-size:1.2em">${rx}</b>`, options: opts, correct: ans, why: `Charge ${r.L[0]} → ${r.R[0]}, baryon number ${r.L[1]} → ${r.R[1]}, lepton numbers (e, μ) (${r.L[2]}, ${r.L[3]}) → (${r.R[2]}, ${r.R[3]}).${ok && r.strange ? ' Strangeness changes, so it must be a weak interaction.' : ''}` }; };
+  const g = Group(P.side, 'Mode');
+  Seg(g, { options: [['check', 'Is it allowed?'], ['annihilate', 'Annihilation'], ['pair', 'Pair production']], value: mode, wrap: true, onchange: v => { mode = v; t = 0; K.show(v === 'check' ? 'charge' : v === 'annihilate' ? 'annih' : 'pair'); } });
+  const gc = Group(P.side, 'Reaction');
+  const bb = Btns(gc); Btn(bb, 'Allowed', () => { if (!verdict) judge(true); }, 'pri'); Btn(bb, 'Not allowed', () => { if (!verdict) judge(false); }); Btn(bb, 'Next →', () => { let n; do n = pick(REACTIONS); while (n === rx); rx = n; verdict = null; mode = 'check'; });
+  Slider(g, { id: 'pp-k', label: 'Annihilation: total kinetic energy', min: 0, max: 3, step: 0.05, value: 0, unit: 'MeV', fmt: v => fix(v, 2), oninput: v => { Ek = v; K.show('annih'); } });
+  Slider(g, { id: 'pp-g', label: 'Pair production: photon energy', min: 0.5, max: 3, step: 0.01, value: Eg, unit: 'MeV', fmt: v => fix(v, 2), oninput: v => { Eg = v; t = 0; K.show('pair'); } });
+  K.panel('Tap a row of the tally');
+  K.tiles('5.8.3–5.8.4 · Conservation, annihilation and pair production', `<table class="tbl" style="margin-top:10px"><tr><th></th><th>charge</th><th>baryon no.</th><th>lepton no.</th></tr><tr><td>p, n</td><td>+1, 0</td><td>+1</td><td>0</td></tr><tr><td>p̄</td><td>−1</td><td>−1</td><td>0</td></tr><tr><td>π⁺, π⁰, π⁻</td><td>+1, 0, −1</td><td>0</td><td>0</td></tr><tr><td>e⁻, νₑ</td><td>−1, 0</td><td>0</td><td>+1</td></tr><tr><td>e⁺, ν̄ₑ</td><td>+1, 0</td><td>0</td><td>−1</td></tr><tr><td>γ</td><td>0</td><td>0</td><td>0</td></tr></table>`);
+  const drill = () => { const r0 = pick(REACTIONS), r = check(r0); const ok = r.bad.length === 0; const opts = ['Allowed', 'Violates charge', 'Violates baryon number', 'Violates lepton number']; const ans = ok ? 0 : r.bad[0] === 'charge' ? 1 : r.bad[0] === 'baryon number' ? 2 : 3; return { q: `Is this reaction possible?<br><b style="font-size:1.2em">${r0}</b>`, options: opts, correct: ans, why: `Charge ${r.L[0]} → ${r.R[0]}, baryon number ${r.L[1]} → ${r.R[1]}, lepton numbers (e, μ) (${r.L[2]}, ${r.L[3]}) → (${r.R[2]}, ${r.R[3]}).` }; };
   Drill(P.below, { title: 'Conservation drill', cls: 'wide', gens: [drill, drill, drill,
     () => ({ q: 'Find the minimum photon energy for pair production of an electron and a positron, in MeV.', a: 1.022, unit: 'MeV', steps: ['E = 2mₑc² = 2 × 0.511 MeV = 1.022 MeV'] }),
     () => { const k = +rand(0, 2).toFixed(2); return { q: `An electron and positron, each with <b>${k} MeV</b> of kinetic energy, annihilate. Find the energy of each of the two photons.`, a: 0.511 + k, unit: 'MeV', steps: ['Each photon gets half the total energy', `= mₑc² + Eₖ = 0.511 + ${k} = ${fix(0.511 + k, 3)} MeV`] }; },
+    () => ({ q: 'Why are two photons produced when an electron and positron annihilate at rest?', options: ['To conserve momentum: they travel in opposite directions', 'To conserve charge', 'Because each particle makes one photon', 'To conserve lepton number'], correct: 0, why: 'Total momentum before is zero, so it must be zero after.' }),
   ] });
 }
 
 /* ---------- Lab C: forces & exchange particles ---------- */
+const FTERMS2 = {
+  strong: ['Strong force', 'Holds <b>quarks together</b> in hadrons and nucleons together in the nucleus. Very short range (~10⁻¹⁵ m). Exchange particle: the <b>gluon</b> (the pion between nucleons).'],
+  em: ['Electromagnetic force', 'Between <b>charged</b> particles. Infinite range. Exchange particle: the <b>virtual photon</b> γ.'],
+  weak: ['Weak force', 'Changes one quark <b>flavour</b> into another; causes <b>β decay</b>. Very short range. Exchange particles: <b>W⁺, W⁻ and Z⁰</b>.'],
+  grav: ['Gravity', 'Between masses. Infinite range, by far the weakest. Its exchange particle, the <b>graviton</b>, has not been observed.'],
+  beta: ['β⁻ decay in quarks', 'n → p + e⁻ + ν̄ₑ. A <b>down quark becomes an up quark</b> (udd → uud) by emitting a W⁻, which decays into an electron and an electron antineutrino.'],
+  betap: ['β⁺ decay in quarks', 'p → n + e⁺ + νₑ (inside a nucleus). An <b>up quark becomes a down quark</b> by emitting a W⁺, which decays into a positron and an electron neutrino.'],
+};
+const FMISSIONS2 = [
+  ['bm', 'Show <b>β⁻ decay</b> at quark level', 'beta'],
+  ['bp', 'Show <b>β⁺ decay</b>', 'betap'],
+  ['W', 'Tap the <b>W boson</b> in a diagram', 'weak'],
+  ['em', 'Show two electrons <b>repelling</b>', 'em'],
+  ['s', 'Tap the <b>strong force</b> in the table', 'strong'],
+  ['g', 'Tap <b>gravity</b> in the table', 'grav'],
+];
 function mountForces(P, L) {
-  const S = L.stage(P.stageBox, { aspect: 2, minH: 300, maxH: 420, mobileAspect: 1.1 });
+  const S = L.stage(P.stageBox, { aspect: 2, minH: 320, maxH: 440, mobileAspect: 0.85 });
   let diag = 'beta', t = 0;
-  const wavy = (c, x1, y1, x2, y2, col, amp = 5, n = 10) => { const pts = []; for (let k = 0; k <= 80; k++) { const f = k / 80, px = lerp(x1, x2, f), py = lerp(y1, y2, f), L2 = hyp(x2 - x1, y2 - y1), nx = -(y2 - y1) / L2, ny = (x2 - x1) / L2, o = amp * Math.sin(f * n * TAU); pts.push([px + nx * o, py + ny * o]); } line(c, pts, { color: col, width: 2 }); };
+  const K = A2Kit(P, { key: 'a2-forces', terms: FTERMS2, missions: FMISSIONS2, first: 'beta' });
+  const wavy = (c, x1, y1, x2, y2, col, amp = 5, n = 10) => { const pts = []; for (let k = 0; k <= 80; k++) { const f = k / 80, L2 = hyp(x2 - x1, y2 - y1), o = amp * Math.sin(f * n * TAU + t * 6); pts.push([lerp(x1, x2, f) - (y2 - y1) / L2 * o, lerp(y1, y2, f) + (x2 - x1) / L2 * o]); } line(c, pts, { color: col, width: 2.2 }); };
+  let G0 = null;
+  Pointer(S, {
+    scroll: true,
+    hit: (x, y) => { const g = G0; if (!g) return null; if (g.boson && hyp(x - g.boson[0], y - g.boson[1]) < 34) return 'boson'; for (const [k2, ry] of g.rows) if (x > g.tx - 10 && y > ry - 10 && y < ry + 36) return k2; return 'diag'; },
+    down: k2 => { if (k2 === 'boson') { if (diag === 'em') K.show('em'); else { K.show('weak'); K.tick('W'); } } else if (k2 === 'diag') K.show(diag === 'em' ? 'em' : diag); else { K.show(k2); if (k2 === 'strong') K.tick('s'); if (k2 === 'grav') K.tick('g'); } },
+  });
   L.loop(dt => {
-    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h, cx = W * 0.4, top = 30, bot = H - 30, v1y = H * 0.62, v2y = H * 0.36;
-    const lab = (s, x, y, col) => rich(c, s, x, y, { align: 'center', size: 15, w: 700, color: col || C.ink });
-    const fermion = (x1, y1, x2, y2, col) => { line(c, [[x1, y1], [x2, y2]], { color: col, width: 2.2 }); const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; arrow(c, mx - (x2 - x1) * 0.05, my - (y2 - y1) * 0.05, mx + (x2 - x1) * 0.05, my + (y2 - y1) * 0.05, { color: col, width: 2.2, head: 9 }); };
-    rich(c, 'time →  (up the page)', 12, H - 10, { size: 10.5, color: C.muted });
-    if (diag === 'beta') {
-      fermion(cx - 60, bot, cx - 60, v1y, C.blue); lab('d', cx - 60, bot + 14, C.blue); fermion(cx - 60, v1y, cx - 60, top, C.red); lab('u', cx - 60, top - 14, C.red);
-      wavy(c, cx - 60, v1y, cx + 60, v2y, C.violet); lab('W⁻', cx, (v1y + v2y) / 2 + 22, C.violet);
-      fermion(cx + 60, v2y, cx + 140, top, C.cyan); lab('e⁻', cx + 150, top - 10, C.cyan); fermion(cx + 140, top + 10, cx + 60, v2y, C.green); lab('ν̄ₑ', cx + 150, top + 26, C.green);
-      rich(c, 'β⁻ decay: a down quark becomes an up quark by emitting a W⁻ (weak interaction)', W * 0.5, 18, { align: 'center', size: 12.5, w: 700, color: C.ink2 });
-    } else if (diag === 'betap') {
-      fermion(cx - 60, bot, cx - 60, v1y, C.red); lab('u', cx - 60, bot + 14, C.red); fermion(cx - 60, v1y, cx - 60, top, C.blue); lab('d', cx - 60, top - 14, C.blue);
-      wavy(c, cx - 60, v1y, cx + 60, v2y, C.violet); lab('W⁺', cx, (v1y + v2y) / 2 + 22, C.violet);
-      fermion(cx + 140, top, cx + 60, v2y, C.cyan); lab('e⁺', cx + 150, top - 10, C.cyan); fermion(cx + 60, v2y, cx + 140, top + 10, C.green); lab('νₑ', cx + 150, top + 26, C.green);
-      rich(c, 'β⁺ decay: an up quark becomes a down quark by emitting a W⁺', W * 0.5, 18, { align: 'center', size: 12.5, w: 700, color: C.ink2 });
+    t += dt; const c = S.begin(), C = Theme.c, W = S.w, H = S.h, narrow = W < 560;
+    const dw = narrow ? W : W * 0.6, dh = narrow ? H * 0.55 : H, cx = dw * 0.45, top = 40, bot = dh - 34, v1y = dh * 0.66, v2y = dh * 0.38, sp = Math.min(60, dw * 0.14);
+    const lab = (s, x, y, col) => rich(c, s, x, y, { align: 'center', size: 15, w: 800, color: col || C.ink });
+    const fermion = (x1, y1, x2, y2, col) => { line(c, [[x1, y1], [x2, y2]], { color: col, width: 2.4 }); const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; arrow(c, mx - (x2 - x1) * 0.05, my - (y2 - y1) * 0.05, mx + (x2 - x1) * 0.05, my + (y2 - y1) * 0.05, { color: col, width: 2.4, head: 10 }); };
+    rich(c, 'time ↑', 8, dh - 10, { size: 10.5, color: C.muted });
+    let boson = null;
+    if (diag === 'beta' || diag === 'betap') {
+      const m = diag === 'beta', q0 = m ? 'd' : 'u', q1 = m ? 'u' : 'd';
+      fermion(cx - sp, bot, cx - sp, v1y, m ? C.blue : C.red); lab(q0, cx - sp, bot + 16, m ? C.blue : C.red); fermion(cx - sp, v1y, cx - sp, top, m ? C.red : C.blue); lab(q1, cx - sp, top - 16, m ? C.red : C.blue);
+      wavy(c, cx - sp, v1y, cx + sp, v2y, C.violet); lab(m ? 'W⁻' : 'W⁺', cx, (v1y + v2y) / 2 + 24, C.violet); boson = [cx, (v1y + v2y) / 2];
+      if (m) { fermion(cx + sp, v2y, cx + sp * 2.3, top, C.cyan); lab('e⁻', cx + sp * 2.3 + 12, top - 8, C.cyan); fermion(cx + sp * 2.3, top + 22, cx + sp, v2y, C.green); lab('ν̄ₑ', cx + sp * 2.3 + 14, top + 26, C.green); }
+      else { fermion(cx + sp * 2.3, top, cx + sp, v2y, C.cyan); lab('e⁺', cx + sp * 2.3 + 12, top - 8, C.cyan); fermion(cx + sp, v2y, cx + sp * 2.3, top + 22, C.green); lab('νₑ', cx + sp * 2.3 + 14, top + 26, C.green); }
+      rich(c, m ? 'β⁻: udd (n) → uud (p) · d → u + W⁻ → u + e⁻ + ν̄ₑ' : 'β⁺: uud (p) → udd (n) · u → d + W⁺ → d + e⁺ + νₑ', dw / 2, 16, { align: 'center', size: 12.5, w: 700, color: C.ink2 });
     } else {
-      fermion(cx - 80, bot, cx - 40, H / 2, C.cyan); fermion(cx - 40, H / 2, cx - 80, top, C.cyan); fermion(cx + 80, bot, cx + 40, H / 2, C.cyan); fermion(cx + 40, H / 2, cx + 80, top, C.cyan);
-      wavy(c, cx - 40, H / 2, cx + 40, H / 2, C.orange, 5, 6); lab('γ', cx, H / 2 - 18, C.orange); lab('e⁻', cx - 90, bot + 12, C.cyan); lab('e⁻', cx + 90, bot + 12, C.cyan);
-      rich(c, 'electromagnetic repulsion: two electrons exchange a virtual photon', W * 0.5, 18, { align: 'center', size: 12.5, w: 700, color: C.ink2 });
+      fermion(cx - sp * 1.3, bot, cx - sp * 0.7, dh / 2, C.cyan); fermion(cx - sp * 0.7, dh / 2, cx - sp * 1.3, top, C.cyan); fermion(cx + sp * 1.3, bot, cx + sp * 0.7, dh / 2, C.cyan); fermion(cx + sp * 0.7, dh / 2, cx + sp * 1.3, top, C.cyan);
+      wavy(c, cx - sp * 0.7, dh / 2, cx + sp * 0.7, dh / 2, C.orange, 5, 6); lab('γ', cx, dh / 2 - 20, C.orange); lab('e⁻', cx - sp * 1.3 - 6, bot + 14, C.cyan); lab('e⁻', cx + sp * 1.3 + 6, bot + 14, C.cyan); boson = [cx, dh / 2];
+      rich(c, 'electromagnetic repulsion: the electrons exchange a virtual photon', dw / 2, 16, { align: 'center', size: 12.5, w: 700, color: C.ink2 });
     }
-    // table
-    const tx = W * 0.7; let y = H * 0.2; const rows = [['Force', 'Exchange particle', 'Acts on'], ['strong', 'gluon (pion between nucleons)', 'hadrons'], ['electromagnetic', 'photon γ', 'charged particles'], ['weak', 'W⁺, W⁻, Z⁰', 'all particles'], ['gravity', 'graviton (hypothetical)', 'mass']];
-    rows.forEach((r, i) => { rich(c, r[0], tx, y, { size: 11.5, w: i ? 600 : 800, color: C.ink }); rich(c, r[1], tx, y + 14, { size: 11, color: C.violet }); rich(c, r[2], tx, y + 28, { size: 10.5, color: C.muted }); y += 50; });
+    // force table
+    const tx = narrow ? 14 : W * 0.63; let y = narrow ? dh + 14 : H * 0.12; const rows = [];
+    rich(c, 'The four forces · tap one', tx, y, { size: 12, w: 800, color: C.ink }); y += 24;
+    for (const [k2, nm, ex2, on] of [['strong', 'strong', 'gluon (pion between nucleons)', 'quarks / hadrons'], ['em', 'electromagnetic', 'virtual photon γ', 'charged particles'], ['weak', 'weak', 'W⁺, W⁻, Z⁰', 'all particles: β decay'], ['grav', 'gravity', 'graviton (not observed)', 'mass']]) {
+      rows.push([k2, y]); rich(c, nm, tx, y, { size: 12.5, w: 800, color: C.ink }); rich(c, ex2, tx, y + 15, { size: 11.5, color: C.violet }); if (!narrow) rich(c, on, tx, y + 29, { size: 10.5, color: C.muted }); y += narrow ? 38 : 50;
+    }
+    G0 = { boson, rows, tx };
   }, [S]);
   const g = Group(P.side, 'Feynman diagram');
-  Seg(g, { options: [['beta', 'β⁻ decay'], ['betap', 'β⁺ decay'], ['em', 'e⁻ e⁻ repulsion']], value: diag, wrap: true, onchange: v => diag = v });
-  Note(P.side, 'Forces between particles are carried by exchange particles. The W bosons of the weak force can change the flavour of a quark — that is how a neutron turns into a proton in β⁻ decay.');
-  Card(P.below, 'Four fundamental forces (5.8.5)', list(['<b>Strong:</b> holds quarks together in hadrons and nucleons in nuclei; very short range (~10⁻¹⁵ m); exchange particle the gluon (the pion between nucleons).', '<b>Electromagnetic:</b> between charged particles; infinite range; exchange particle the virtual photon.', '<b>Weak:</b> responsible for β decay; very short range; exchange particles W⁺, W⁻ and Z⁰.', '<b>Gravitational:</b> between masses; infinite range; weakest by far; the graviton has not been observed.', 'β⁻ decay: n → p + e⁻ + ν̄ₑ, i.e. d → u + e⁻ + ν̄ₑ. β⁺ decay: p → n + e⁺ + νₑ, i.e. u → d + e⁺ + νₑ.']));
+  Seg(g, { options: [['beta', 'β⁻ decay'], ['betap', 'β⁺ decay'], ['em', 'e⁻ e⁻ repulsion']], value: diag, wrap: true, onchange: v => { diag = v; K.show(v === 'em' ? 'em' : v); K.tick(v === 'beta' ? 'bm' : v === 'betap' ? 'bp' : 'em'); } });
+  Note(P.side, 'Straight lines are particles (time runs up the page); wavy lines are exchange particles. Charge is conserved at every vertex.');
+  K.panel('Tap a particle line, boson or force');
+  K.tiles('5.8.5 · The four forces and β decay');
   Sorter(P.below, { cats: [['s', 'Strong'], ['e', 'Electromagnetic'], ['w', 'Weak'], ['g', 'Gravity']], items: [
     { t: 'Holds a nucleus together', c: 's' }, { t: 'Causes β⁻ decay', c: 'w' }, { t: 'Exchange particle: virtual photon', c: 'e' }, { t: 'Exchange particle: W⁻', c: 'w' }, { t: 'Keeps the Moon in orbit', c: 'g' }, { t: 'Exchange particle: gluon', c: 's' }, { t: 'Makes electrons repel', c: 'e' }, { t: 'The only force felt by neutrinos (apart from gravity)', c: 'w' },
+  ] });
+  Drill(P.below, { title: 'Forces drill', cls: 'wide', gens: [
+    () => ({ q: 'What happens to the quarks in β⁻ decay?', options: ['A down quark changes into an up quark', 'An up quark changes into a down quark', 'A strange quark changes into a down quark', 'A quark and antiquark annihilate'], correct: 0, why: 'udd → uud: d → u + W⁻.' }),
+    () => ({ q: 'Which exchange particle is involved in β⁻ decay?', options: ['W⁻', 'W⁺', 'gluon', 'photon'], correct: 0, why: 'd → u + W⁻; then W⁻ → e⁻ + ν̄ₑ (charge conserved at each vertex).' }),
+    () => ({ q: 'Which force has the photon as its exchange particle?', options: ['electromagnetic', 'strong', 'weak', 'gravitational'], correct: 0, why: 'Virtual photons carry the electromagnetic force.' }),
+    () => ({ q: 'Which force holds the quarks together in a proton?', options: ['strong', 'weak', 'electromagnetic', 'gravitational'], correct: 0, why: 'Carried by gluons.' }),
+    () => ({ q: 'Complete: n → p + e⁻ + …', options: ['ν̄ₑ (electron antineutrino)', 'νₑ (electron neutrino)', 'γ', 'e⁺'], correct: 0, why: 'Lepton number: 0 → 0 + 1 + (−1).' }),
   ] });
 }
 
@@ -8767,9 +9699,9 @@ topic({
     ['5.8.5', 'recall the four fundamental forces and their exchange particles, and describe β decay in terms of quarks', 'forces'],
   ],
   labs: [
-    { id: 'quarks', title: 'Quark builder', hint: 'qqq and qq̄', spec: ['5.8.1', '5.8.2'], mount: mountQuarks },
-    { id: 'conserve', title: 'Conservation & annihilation', hint: 'is it allowed?', spec: ['5.8.3', '5.8.4'], mount: mountConserve },
-    { id: 'forces', title: 'Forces & exchange particles', hint: 'Feynman diagrams', spec: ['5.8.5'], mount: mountForces },
+    { id: 'quarks', title: 'Quark builder', hint: 'qqq and qq̄', spec: ['5.8.1', '5.8.2'], mount: mountQuarks, noFill: true },
+    { id: 'conserve', title: 'Conservation & annihilation', hint: 'is it allowed?', spec: ['5.8.3', '5.8.4'], mount: mountConserve, noFill: true },
+    { id: 'forces', title: 'Forces & exchange particles', hint: 'Feynman diagrams', spec: ['5.8.5'], mount: mountForces, noFill: true },
   ],
   equations: [['E_{min} = 2m_ec^2 = 1.022\\,\\text{MeV}', 'pair production'], ['n \\to p + e^- + \\bar{\\nu}_e', 'β⁻'], ['d \\to u + e^- + \\bar{\\nu}_e', 'β⁻ at quark level']],
   traps: ['Mesons are quark + <b>antiquark</b>, not two quarks.', 'Leptons have baryon number 0; mesons have baryon number 0.', 'The antineutrino goes with the electron in β⁻ decay; the neutrino with the positron in β⁺.', 'Annihilation produces <b>two</b> photons to conserve momentum.', 'Strangeness may change in weak interactions.'],
