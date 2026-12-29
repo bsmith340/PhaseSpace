@@ -7,8 +7,8 @@ fast-paced voice (the device's speech engine) works through it while the answer 
 answer and ticks off every mark against the CCEA mark scheme, with a running score.
 
 This file holds the scripts and builds the assets:
-  further-maths/assets/pp/b2/<year>/pNN.webp   the question-paper pages, cropped to the answer-box area
-  further-maths/js/b2-videos-data.js           B2VIDS: each video scene by scene, with its view box and the ink
+  parked/b2-videos/assets/pp/b2/<year>/pNN.webp   the question-paper pages, cropped to the answer-box area
+  parked/b2-videos/js/b2-videos-data.js           B2VIDS: each video scene by scene, with its view box and the ink
                                                  to draw (all coordinates as fractions of the cropped page)
 Usage:  python3 tools/b2_videos.py --pdf-dir <folder with the CCEA question-paper PDFs>
 The PDFs (CCEA GCSE Double Award Science, Unit B2 Higher Tier) are not stored in the repo.
@@ -18,7 +18,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SITE = os.path.join(ROOT, 'further-maths')
+# Parked outside the published folder until CCEA gives permission (see parked/b2-videos/README.md).
+# To put the videos back on the site, set this to os.path.join(ROOT, 'further-maths').
+SITE = os.path.join(ROOT, 'parked', 'b2-videos')
 CROP = (0.06, 0.045, 0.945, 0.875)  # the bordered answer area of a CCEA page (x0, y0, x1, y1 as page fractions)
 
 # S(label, page, anchor text, marks, spoken question, answer, mark-scheme points, why, ...)

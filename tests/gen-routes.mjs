@@ -2,7 +2,6 @@
 // (via tools/seo/load-data.mjs) so the list never drifts out of date with the content.
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { loadData } from '../tools/seo/load-data.mjs';
 
@@ -10,8 +9,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.join(ROOT, 'further-maths');
 
 const { COURSES, COURSE_ORDER, PHYS } = loadData(SITE);
-// The B2 video list is a top-level const in a script loadData() treats as UI, so read it on its own.
-const B2VIDS = vm.runInNewContext(fs.readFileSync(path.join(SITE, 'js', 'b2-videos-data.js'), 'utf8') + ';B2VIDS');
 
 const routes = new Set(['#/']);
 const QUALS = ['maths', 'further', 'physics', 'biology'];
@@ -24,8 +21,6 @@ for (const id of COURSE_ORDER) {
   for (const t of c.topics) routes.add(`#/${id}/topic/${t.id}`);
   for (const p of c.points) routes.add(`#/${id}/point/${p.id}`);
 }
-
-for (const v of B2VIDS) routes.add(`#/bd2/papers/video/${v.id}`);
 
 for (const t of PHYS.TOPICS) routes.add(`#/physics/${t.id}`);
 for (const u of PHYS.UNITS) {

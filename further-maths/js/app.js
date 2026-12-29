@@ -367,7 +367,8 @@ function viewPoint(id, tab = 'learn') {
   }
 }
 
-// B2 video walkthroughs of real past papers (js/b2-videos.js)
+// B2 video walkthroughs of real past papers. Hidden until CCEA gives permission to show its exam pages: the files are in
+// parked/b2-videos/ (outside the published folder), so B2VIDEO is undefined and nothing reaches this. See the README there.
 function viewB2Video(id) {
   const v = typeof B2VIDS !== 'undefined' && B2VIDS.find(x => x.id === id);
   if (!v) { location.replace('#/bd2/papers'); return; }
