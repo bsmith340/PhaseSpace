@@ -1,0 +1,31 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "iconPath": "further-maths/assets/icon-192.png",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    {
+      "name": "Site",
+      "command": "npx --yes http-server@14.1.1 further-maths -a 127.0.0.1 -p 8790 -c-1",
+      "icon": "play",
+      "previewUrl": "http://127.0.0.1:8790",
+      "autoOpenPreview": true,
+      "stopOnSettle": true
+    },
+    {
+      "name": "Smoke tests",
+      "command": "npm test",
+      "icon": "test"
+    },
+    {
+      "name": "Build SEO pages",
+      "command": "node tools/build-seo.mjs",
+      "icon": "build"
+    },
+    {
+      "name": "Setup",
+      "command": "npm ci; npx playwright install chromium",
+      "icon": "configure",
+      "runOnWorktreeCreate": true
+    }
+  ]
+}
