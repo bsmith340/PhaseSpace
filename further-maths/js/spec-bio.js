@@ -1,0 +1,36 @@
+// CCEA GCSE Biology courses: Single Award Unit 1 (Biology) and Double Award Units B1 and B2.
+// Outcomes are quoted from the CCEA GCSE Science Single Award (2017) and Double Award (2017) specifications.
+// Point codes are the specification's own numbers (1.2.5 etc.); prescribed practicals CCEA prints unnumbered are "PP B…".
+'use strict';
+(() => {
+const FORMULAE_BIO = [
+  { t: 'Microscopy', c: '#34c759', f: [['Total magnification', '\\text{total magnification}=\\text{eyepiece}\\times\\text{objective}', 'e.g. ×10 eyepiece and ×40 objective = ×400'], ['Magnification', '\\text{magnification}=\\dfrac{\\text{image size}}{\\text{actual size}}', 'Use the same units: 1 mm = 1000 µm'], ['Image size', '\\text{image size}=\\text{actual size}\\times\\text{magnification}', '']] },
+  { t: 'Energy, respiration and photosynthesis', c: '#ff9500', f: [['Energy in food', 'E\\,(\\text{J})=m_{\\text{water}}\\,(\\text{g})\\times 4.2\\times\\Delta T\\,(^{\\circ}\\text{C})', '1 cm³ of water has a mass of 1 g'], ['Energy per gram', '\\text{energy per gram}=\\dfrac{E}{\\text{mass of food}}', ''], ['Aerobic respiration', '\\text{C}_6\\text{H}_{12}\\text{O}_6+6\\text{O}_2\\rightarrow 6\\text{CO}_2+6\\text{H}_2\\text{O}\\;(+\\text{energy})', 'glucose + oxygen → carbon dioxide + water'], ['Anaerobic (muscle)', '\\text{glucose}\\rightarrow\\text{lactic acid}\\;(+\\text{energy})', ''], ['Anaerobic (yeast)', '\\text{glucose}\\rightarrow\\text{alcohol}+\\text{carbon dioxide}\\;(+\\text{energy})', ''], ['Photosynthesis', '6\\text{CO}_2+6\\text{H}_2\\text{O}\\xrightarrow{\\text{light, chlorophyll}}\\text{C}_6\\text{H}_{12}\\text{O}_6+6\\text{O}_2', 'carbon dioxide + water → glucose + oxygen']] },
+  { t: 'Rates and percentages', c: '#5e5ce6', f: [['Rate from a time', '\\text{rate}=\\dfrac{1}{\\text{time}}', 'e.g. the amylase practical'], ['Rate from a count', '\\text{rate}=\\dfrac{\\text{number (bubbles, mm)}}{\\text{time}}', 'yeast, pondweed, potometer'], ['Percentage change', '\\%\\text{ change}=\\dfrac{\\text{final}-\\text{initial}}{\\text{initial}}\\times100', 'osmosis in potato; pulse rate'], ['Energy transfer', '\\%\\text{ transferred}=\\dfrac{\\text{energy passed on}}{\\text{energy available}}\\times100', 'between trophic levels']] },
+  { t: 'Circulation, fieldwork and genetics', c: '#ff2d55', f: [['Cardiac output', '\\text{cardiac output}=\\text{heart rate}\\times\\text{stroke volume}', ''], ['Pulse from a 15 s count', '\\text{pulse (bpm)}=\\text{beats in 15 s}\\times4', ''], ['Population estimate', '\\text{population}=\\text{mean per quadrat (per m}^2)\\times\\text{area (m}^2)', 'random sampling'], ['Monohybrid cross', '\\text{Tt}\\times\\text{Tt}\\rightarrow 1\\,\\text{TT}:2\\,\\text{Tt}:1\\,\\text{tt}\\;(3:1)', 'probability of tt = ¼ = 25%'], ['Test cross', '\\text{Tt}\\times\\text{tt}\\rightarrow 1\\,\\text{Tt}:1\\,\\text{tt}', ''], ['Base pairing', '\\text{A}=\\text{T},\\quad\\text{C}=\\text{G}', '%A = %T and %C = %G'], ['Area of a clear zone', 'A=\\pi r^2', 'antibiotic discs']] },
+];
+const SINGLE = 'https://www.ccea.org.uk/key-stage-4/gcse/subjects/gcse-science-single-award-2017', DOUBLE = 'https://www.ccea.org.uk/key-stage-4/gcse/subjects/gcse-science-double-award-2017';
+const common = { qual: 'biology', level: 'GCSE', board: 'CCEA GCSE Science (2017)', icon: '🧬', formulae: () => FORMULAE_BIO };
+const defs = [
+  { id: 'bs', short: 'Single Award Biology', name: 'Biology', unit: 'Single Award Unit 1: Biology', unitNo: 'Single', uname: 'Single Award: Biology', color: '#34c759', paper: 'Unit 1',
+    exam: 'External written examination · 1 hour · Foundation and Higher Tiers · 25% of the GCSE', specRef: 'CCEA GCSE Science: Single Award (2017) specification, Section 3.1 (Unit 1: Biology)',
+    assumes: 'Content in Higher Tier papers may come from any learning outcome; Foundation papers only use the normal-type content.', tagline: 'Cells, food and diet, genes, co-ordination, reproduction, variation, disease and ecology.',
+    sources: [{ label: 'CCEA — GCSE Science: Single Award (2017) subject page', url: SINGLE }, { label: 'CCEA — Single Award specification (PDF)', url: SINGLE }, { label: 'CCEA — past papers and mark schemes', url: 'https://www.ccea.org.uk/key-stage-4/gcse/past-papers-mark-schemes' }],
+    official: [['CCEA GCSE Science: Single Award (2017) — subject page (past papers, mark schemes)', SINGLE], ['CCEA — GCSE past papers & mark schemes index', 'https://www.ccea.org.uk/key-stage-4/gcse/past-papers-mark-schemes']] },
+  { id: 'bd1', short: 'Double Award B1', name: 'Biology', unit: 'Double Award Unit B1: Cells, Living Processes and Biodiversity', unitNo: 'B1', uname: 'B1: Cells, Living Processes and Biodiversity', color: '#30b0c7', paper: 'Unit B1',
+    exam: 'External written examination · 1 hour · Foundation and Higher Tiers · 11% of the GCSE · November, February and Summer', specRef: 'CCEA GCSE Science: Double Award (2017) specification, Section 3.1 (Biology Unit B1)',
+    assumes: 'Content in Higher Tier papers may come from any learning outcome; Foundation papers only use the normal-type content.', tagline: 'Cells, photosynthesis, food tests, enzymes, respiration, nerves and hormones, ecology.',
+    sources: [{ label: 'CCEA — GCSE Science: Double Award (2017) subject page', url: DOUBLE }, { label: 'CCEA — Double Award specification (PDF)', url: DOUBLE }, { label: 'CCEA — past papers and mark schemes', url: 'https://www.ccea.org.uk/key-stage-4/gcse/past-papers-mark-schemes' }],
+    official: [['CCEA GCSE Science: Double Award (2017) — subject page (past papers, mark schemes)', DOUBLE], ['CCEA — GCSE past papers & mark schemes index', 'https://www.ccea.org.uk/key-stage-4/gcse/past-papers-mark-schemes']] },
+  { id: 'bd2', short: 'Double Award B2', name: 'Biology', unit: 'Double Award Unit B2: Body Systems, Genetics, Microorganisms and Health', unitNo: 'B2', uname: 'B2: Body Systems, Genetics, Microorganisms and Health', color: '#ff2d55', paper: 'Unit B2',
+    exam: 'External written examination · 1 hour 15 minutes · Foundation and Higher Tiers · 14% of the GCSE · Summer', specRef: 'CCEA GCSE Science: Double Award (2017) specification, Section 3.2 (Biology Unit B2)',
+    assumes: 'Content in Higher Tier papers may come from any learning outcome; Foundation papers only use the normal-type content.', tagline: 'Osmosis and transport, circulation, reproduction, genetics, variation, health and disease.',
+    sources: [{ label: 'CCEA — GCSE Science: Double Award (2017) subject page', url: DOUBLE }, { label: 'CCEA — Double Award specification (PDF)', url: DOUBLE }, { label: 'CCEA — past papers and mark schemes', url: 'https://www.ccea.org.uk/key-stage-4/gcse/past-papers-mark-schemes' }],
+    official: [['CCEA GCSE Science: Double Award (2017) — subject page (past papers, mark schemes)', DOUBLE], ['CCEA — GCSE past papers & mark schemes index', 'https://www.ccea.org.uk/key-stage-4/gcse/past-papers-mark-schemes']] },
+];
+for (const d of defs) {
+  const c = defineCourse({ ...common, ...d, known: `Outcomes on this page are quoted from the ${d.specRef}. Higher Tier content is marked.`, defaultPapers: [], spec: BIO.PTS[d.id] });
+  // use the specification's own numbering
+  c.points.forEach(p => { if (p.sc) p.code = p.sc; });
+}
+})();
