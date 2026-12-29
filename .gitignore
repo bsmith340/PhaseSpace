@@ -3,3 +3,7 @@ dist/
 further-maths/learn/
 further-maths/sitemap.xml
 __pycache__/
+node_modules/
+test-results/
+playwright-report/
+tests/routes.generated.json
